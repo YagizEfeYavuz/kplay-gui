@@ -22,9 +22,9 @@ def runtime_path(filename, env=os.environ):
     return os.path.join(env.get("XDG_RUNTIME_DIR") or tempfile.gettempdir(), filename)
 
 
-def mpv_address(env=os.environ, windows=IS_WINDOWS, pid=None):
+def mpv_address(env=os.environ, windows=IS_WINDOWS):
     if windows:
-        return rf"\\.\pipe\kplay-gui-mpv-{pid or os.getpid()}"
+        return r"\\.\pipe\kplay-gui-mpv"
     return runtime_path("kplay-gui-mpv.sock", env)
 
 

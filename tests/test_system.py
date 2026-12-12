@@ -10,7 +10,7 @@ from kplay_gui import i18n, ipc, system
 def test_addresses_are_sockets_on_linux_and_named_pipes_on_windows():
     env = {"XDG_RUNTIME_DIR": "/run/user/7"}
     assert system.mpv_address(env, windows=False) == os.path.join("/run/user/7", "kplay-gui-mpv.sock")
-    assert system.mpv_address(env, windows=True, pid=1) == r"\\.\pipe\kplay-gui-mpv-1"
+    assert system.mpv_address(env, windows=True) == r"\\.\pipe\kplay-gui-mpv"
     assert system.discord_address(env, windows=False, uid=7) == "/run/user/7/discord-ipc-0"
     assert system.discord_address(env, windows=True) == r"\\.\pipe\discord-ipc-0"
 

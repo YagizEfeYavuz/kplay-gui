@@ -39,10 +39,18 @@ class PlayQueue:
         where = self._position(self._ordered, current) + 1 if current else len(self._ordered)
         self._ordered.insert(where, track)
 
-    def restore(self, tracks, index):
+    def order(self):
+        """Karıştırılmamış sıra, tracks içindeki konumlar olarak (kaydetmek için)."""
+        return [self._position(self.tracks, t) for t in self._ordered]
+
+    def restore(self, tracks, index, order=None):
         """Kaydedilen sırayı, yeniden karıştırmadan geri yükle."""
         self.tracks = list(tracks)
-        self._ordered = list(self.tracks)
+        try:
+            valid = sorted(order) == list(range(len(self.tracks)))
+        except TypeError:
+            valid = False
+        self._ordered = [self.tracks[i] for i in order] if valid else list(self.tracks)
         self.index = min(max(index, 0), len(self.tracks) - 1)
 
     def set_shuffle(self, on):

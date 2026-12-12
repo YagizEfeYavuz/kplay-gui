@@ -1,6 +1,6 @@
 """Sol menüdeki sayfalar: Ara, Sıra, Favoriler, Geçmiş, Listeler."""
 
-from gi.repository import Gtk
+from gi.repository import Adw, Gtk
 
 from ..i18n import tr
 from ..search import SearchError, search
@@ -267,8 +267,24 @@ class PlaylistsPage(Page):
 
     def _delete_open(self):
         name = self._open_list
-        self.show_index()
-        self.controller.delete_list(name)
+        dialog = Adw.AlertDialog(
+            heading=tr("Delete “{name}”?").format(name=name),
+            body=tr("The songs stay in your history and favorites."))
+        dialog.add_response("cancel", tr("Cancel"))
+        dialog.add_response("delete", tr("Delete list"))
+        dialog.set_response_appearance("delete", Adw.ResponseAppearance.DESTRUCTIVE)
+        dialog.set_default_response("cancel")
+        dialog.set_close_response("cancel")
+
+        def answered(_, response):
+            if response != "delete":
+                return
+            if self._open_list == name:
+                self.show_index()
+            self.controller.delete_list(name)
+
+        dialog.connect("response", answered)
+        dialog.present(self.get_root())
 
     def _add(self, url):
         if not parse_link(url):

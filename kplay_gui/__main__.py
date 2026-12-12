@@ -42,6 +42,7 @@ class MusicApp(Adw.Application):
         # Discord ve kapak işleri sırayla; aramalar ayrı havuzda
         self._ordered = ThreadPoolExecutor(max_workers=1)
         self._tasks = ThreadPoolExecutor(max_workers=2)
+        self._radio = ThreadPoolExecutor(max_workers=1)  # aramalar radyoyu bekletmesin
 
     def run_task(self, work, done):
         """work() arka planda çalışır; done(sonuç, hata) ana döngüde."""
@@ -66,6 +67,7 @@ class MusicApp(Adw.Application):
             on_end=lambda reason, current: deliver(self.controller.on_end, reason, current))
         self.controller = self.make_controller(player)
         self._tasks.submit(player.warm_up)
+        GLib.timeout_add_seconds(5, self._tick)  # uyku zamanlayıcısı
         if system.IS_WINDOWS:
             return  # MPRIS ve Unix sinyalleri Windows'ta yok
         from .mpris import Mpris
@@ -76,12 +78,16 @@ class MusicApp(Adw.Application):
         for number in (2, 15):  # SIGINT, SIGTERM: mpv arkada kalmasın
             GLib.unix_signal_add(GLib.PRIORITY_HIGH, number, self._on_signal)
 
+    def _tick(self):
+        self.controller.tick()
+        return GLib.SOURCE_CONTINUE
+
     def make_controller(self, player):
         return Controller(
             player, Store(), DiscordRPC(),
             background=self._ordered.submit, deliver=deliver,
             fetch_thumb=get_spotify_oembed_thumb,
-            fetch_related=search.related, slow_background=self._tasks.submit)
+            fetch_related=search.related, slow_background=self._radio.submit)
 
     def _on_signal(self):
         self.quit()
@@ -109,6 +115,7 @@ class MusicApp(Adw.Application):
             self.controller.shutdown()
         self._ordered.shutdown(wait=True)
         self._tasks.shutdown(wait=False, cancel_futures=True)
+        self._radio.shutdown(wait=False, cancel_futures=True)
         images.shutdown()
         search.cancel_running()
         Adw.Application.do_shutdown(self)

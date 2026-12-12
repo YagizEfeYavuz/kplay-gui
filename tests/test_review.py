@@ -162,10 +162,6 @@ def test_running_search_can_be_cancelled(tmp_path, monkeypatch):
     assert not thread.is_alive() and errors
 
 
-def test_windows_pipe_name_is_per_process():
-    assert system.mpv_address({}, windows=True, pid=7) == r"\\.\pipe\kplay-gui-mpv-7"
-
-
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows adlandırılmış mutex")
 def test_second_instance_is_detected():
     name = f"kplay-test-{os.getpid()}"

@@ -99,9 +99,9 @@ class Store:
         tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
         tmp.replace(self.path)
 
-    def set_session(self, tracks, index, position):
-        self.session = ({"tracks": list(tracks), "index": index, "position": position}
-                        if tracks else {})
+    def set_session(self, tracks, index, position, order=None):
+        self.session = ({"tracks": list(tracks), "index": index, "position": position,
+                         "order": order} if tracks else {})
         self._save()
 
     def _list(self, name):

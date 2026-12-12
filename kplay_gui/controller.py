@@ -37,6 +37,7 @@ class Controller:
         self._slow_background = slow_background or background
         self._seed = None  # benzerleri aranan şarkı
         self._waiting_for_radio = False
+        self._radio_generation = 0  # artınca bekleyen radyo sonucu geçersiz
         self.sleep = None  # None, "track" ya da bitiş zamanı
         self._resume = None  # (şarkı, saniye): önceki oturumdan
         self._seek_on_start = 0.0
@@ -58,14 +59,16 @@ class Controller:
         session = self.store.session
         if not session:
             return
-        self.queue.restore(session["tracks"], int(session.get("index", 0)))
+        self.queue.restore(session["tracks"], int(session.get("index", 0)),
+                           session.get("order"))
         self.position = float(session.get("position", 0.0))
         self.duration = self.current.duration
         self._resume = (self.current, self.position)
 
     def _save_session(self):
         self._saved_position = self.position
-        self.store.set_session(self.queue.tracks, self.queue.index, self.position)
+        self.store.set_session(self.queue.tracks, self.queue.index, self.position,
+                               self.queue.order())
 
     @property
     def current(self):
@@ -81,11 +84,13 @@ class Controller:
     # --- komutlar -------------------------------------------------------
 
     def play(self, tracks, index=0):
+        self._drop_expired_sleep()
         self.queue.load(tracks, index)
         self._failures = 0
         self._start_current()
 
     def play_index(self, index):
+        self._drop_expired_sleep()
         if self.queue.jump(index):
             self._failures = 0
             self._start_current()
@@ -114,6 +119,10 @@ class Controller:
             self._start_current()
 
     def toggle_pause(self):
+        if self._waiting_for_radio:
+            self._stop_waiting()  # dönen simgeye basmak beklemeyi iptal eder
+            return
+        self._drop_expired_sleep()
         if self.playing:
             self.player.toggle_pause()
         elif self.current:
@@ -121,14 +130,18 @@ class Controller:
             self._start_current()
 
     def pause(self):
+        self._stop_waiting()
         if self.playing and not self.paused:
             self.player.toggle_pause()
 
     def resume(self):
+        if self._waiting_for_radio:
+            return
         if not self.playing or self.paused:
             self.toggle_pause()
 
     def stop(self):
+        self._stop_waiting()
         if self.playing:
             self.player.stop()
             self._stopped()
@@ -152,6 +165,7 @@ class Controller:
         self.radio = not self.radio
         self.store.set_setting("radio", self.radio)
         if not self.radio:
+            self._drop_radio_request()
             self._stop_waiting()
         elif self.playing:
             self._extend_with_radio()
@@ -207,6 +221,7 @@ class Controller:
             self._emit("queue")
 
     def clear_queue(self):
+        self._drop_radio_request()
         self.queue.keep_current()
         self._emit("queue")
 
@@ -251,14 +266,32 @@ class Controller:
     def _after_position(self):
         if self._seek_on_start:
             seconds, self._seek_on_start = self._seek_on_start, 0.0
+            self.position = seconds
             self.player.seek(seconds)
             return
-        if isinstance(self.sleep, float) and self._clock() >= self.sleep and not self.paused:
-            self.sleep = None
-            self.player.toggle_pause()
-            self._emit("queue")
         if abs(self.position - self._saved_position) >= 15:
             self._save_session()
+
+    # --- uyku zamanlayıcısı ----------------------------------------------
+
+    def _sleep_expired(self):
+        return isinstance(self.sleep, float) and self._clock() >= self.sleep
+
+    def _drop_expired_sleep(self):
+        """Çalmazken süresi dolan zamanlayıcı sonraki dinlemeyi duraklatmasın."""
+        if self._sleep_expired() and (self.paused or not self.playing):
+            self.sleep = None
+            self._emit("queue")
+
+    def tick(self):
+        """Birkaç saniyede bir çağrılır."""
+        if not self._sleep_expired():
+            return
+        self.sleep = None
+        self._stop_waiting()
+        if self.playing and not self.paused:
+            self.player.toggle_pause()
+        self._emit("queue")
 
     # --- radyo ----------------------------------------------------------
 
@@ -269,17 +302,23 @@ class Controller:
                 or self.queue.repeat != "off"):
             return
         self._seed = self.current
-        self._slow_background(self._search_related, self._seed)
+        self._slow_background(self._search_related, self._seed, self._radio_generation)
 
-    def _search_related(self, seed):
+    def _drop_radio_request(self):
+        self._radio_generation += 1
+        self._seed = None
+
+    def _search_related(self, seed, generation):
         try:
             tracks = self._fetch_related(seed)
         except Exception as e:  # radyo isteğe bağlı: hata çalmayı bozmasın
             tracks = []
             self._deliver(self._emit, "error", str(e))
-        self._deliver(self._related_ready, seed, tracks)
+        self._deliver(self._related_ready, seed, tracks, generation)
 
-    def _related_ready(self, seed, tracks):
+    def _related_ready(self, seed, tracks, generation):
+        if generation != self._radio_generation:
+            return  # radyo kapatıldı ya da sıra temizlendi
         self._seed = None
         if not any(t is seed for t in self.queue.tracks):
             self._extend_with_radio()  # sıra bu arada değişti
@@ -335,12 +374,13 @@ class Controller:
         self.playing = True
         self.paused = False
         self.loading = True
-        self.position = 0.0
         self.duration = track.duration
         self._started_at = None
         self._waiting_for_radio = False
         resume, self._resume = self._resume, None
         self._seek_on_start = resume[1] if resume and resume[0] is track else 0.0
+        # Sarma yapılana dek hedef konum korunur: erken çıkılırsa kaybolmasın
+        self.position = self._seek_on_start
         try:
             self.player.load(track.play_target)
         except OSError as e:
@@ -360,6 +400,10 @@ class Controller:
         self.paused = False
         self.loading = False
         self.position = 0.0
+        if self._seek_on_start and self.current:  # devam edilemedi: yeri sakla
+            self.position = self._seek_on_start
+            self._resume = (self.current, self._seek_on_start)
+            self._seek_on_start = 0.0
         self._background(self.discord.close)
         self._emit("track")
 

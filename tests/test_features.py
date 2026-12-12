@@ -146,7 +146,7 @@ def test_sleep_timer_pauses_when_time_is_up(env):
     env.c.on_property("time-pos", 1.0)
     assert ("toggle_pause",) not in env.player.calls
     env.now += 2 * 60
-    env.c.on_property("time-pos", 2.0)
+    env.c.tick()
     assert env.player.calls.count(("toggle_pause",)) == 1
     assert env.c.sleep is None
 

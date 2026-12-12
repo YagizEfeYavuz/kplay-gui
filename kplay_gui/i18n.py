@@ -29,6 +29,12 @@ def tr(text):
 
 
 TURKISH = {
+    'Delete “{name}”?':
+        '“{name}” silinsin mi?',
+    'The songs stay in your history and favorites.':
+        'Şarkılar geçmiş ve favorilerinde kalır.',
+    'Cancel':
+        'Vazgeç',
     'Play next':
         'Sıradaki olarak çal',
     'Add to list':
