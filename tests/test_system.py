@@ -23,7 +23,7 @@ def test_library_lives_in_the_platform_data_folder():
 def test_bundled_tools_come_first_on_path(tmp_path):
     env = {"PATH": "/usr/bin"}
     (tmp_path / "bin").mkdir()
-    system.add_bundled_tools([tmp_path / "yok", tmp_path], env)
+    system.add_bundled_tools([tmp_path / "yok", tmp_path], env, windows=False)
     assert env["PATH"].split(os.pathsep) == [str(tmp_path / "bin"), "/usr/bin"]
 
 
