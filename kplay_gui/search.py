@@ -3,6 +3,7 @@
 import json
 import re
 import subprocess
+import threading
 import urllib.parse
 
 from . import system
@@ -12,6 +13,17 @@ from .track import Track
 
 class SearchError(Exception):
     pass
+
+
+_running = set()
+_lock = threading.Lock()
+
+
+def cancel_running():
+    """Uygulama kapanırken süren aramaları beklemeden sonlandır."""
+    with _lock:
+        for process in _running:
+            process.kill()
 
 
 def thumb_for(video_id):
@@ -57,18 +69,50 @@ def parse_search_output(output):
     return tracks
 
 
+def mix_url(video_id):
+    """YouTube'un bu videodan ürettiği benzer şarkılar listesi."""
+    return f"https://www.youtube.com/watch?v={video_id}&list=RD{video_id}"
+
+
+def without_seed(tracks, video_id):
+    return [t for t in tracks if t.video_id != video_id]
+
+
+def related(track, limit=20):
+    video_id = track.video_id
+    if not video_id:  # Spotify listesi şarkısı: önce YouTube karşılığını bul
+        hits = search(track.search_query, limit=1)
+        if not hits:
+            return []
+        video_id = hits[0].video_id
+    return without_seed(_run(["--playlist-end", str(limit), "--", mix_url(video_id)]), video_id)
+
+
 def search(query, limit=10):
+    return _run(["--", f"ytsearch{limit}:{query}"])
+
+
+def _run(arguments):
     cmd = ["yt-dlp", "--flat-playlist", "--dump-json", "--no-warnings",
-           "--encoding", "utf-8", "--", f"ytsearch{limit}:{query}"]
+           "--encoding", "utf-8", *arguments]
     try:
-        done = subprocess.run(cmd, capture_output=True, encoding="utf-8", errors="replace",
-                              timeout=30, stdin=subprocess.DEVNULL,
-                              creationflags=system.NO_WINDOW)
+        process = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                   stderr=subprocess.DEVNULL, encoding="utf-8",
+                                   errors="replace", creationflags=system.NO_WINDOW)
     except FileNotFoundError as e:
         raise SearchError(tr("yt-dlp was not found")) from e
+    with _lock:
+        _running.add(process)
+    try:
+        output, _ = process.communicate(timeout=30)
     except subprocess.TimeoutExpired as e:
+        process.kill()
+        process.communicate()
         raise SearchError(tr("The search timed out")) from e
-    tracks = parse_search_output(done.stdout)
-    if not tracks and done.returncode != 0:
+    finally:
+        with _lock:
+            _running.discard(process)
+    tracks = parse_search_output(output)
+    if not tracks and process.returncode != 0:
         raise SearchError(tr("Search failed; check your internet connection"))
     return tracks

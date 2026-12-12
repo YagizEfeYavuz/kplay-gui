@@ -1,9 +1,12 @@
 """Alttaki oynatma çubuğu."""
 
-from gi.repository import Gtk
+import time
+
+from gi.repository import GLib, Gtk
 
 from ..i18n import tr
 from . import images
+from .menus import sleep_menu
 from .widgets import format_time, icon_button, label, set_favorite_icon, spinner
 
 REPEAT_UI = {
@@ -25,6 +28,9 @@ class PlayerBar(Gtk.CenterBox):
         super().__init__()
         self.controller = controller
         self.add_css_class("player-bar")
+        self._seek_timer = 0
+        self._seek_value = 0.0
+        self._seek_hold = 0.0  # bu ana kadar mpv'nin eski konumu sürgüye yazılmaz
 
         now = Gtk.Box(spacing=12)
         self.art = images.cover(64)
@@ -46,6 +52,12 @@ class PlayerBar(Gtk.CenterBox):
         self.shuffle = icon_button("media-playlist-shuffle-symbolic", tr("Shuffle (Ctrl+S)"),
                                    controller.toggle_shuffle)
         self.repeat = icon_button("media-playlist-repeat-symbolic", "", controller.cycle_repeat)
+        self.radio = Gtk.Button(
+            label="∞", valign=Gtk.Align.CENTER,
+            tooltip_text=tr("Radio: keep playing similar songs (Ctrl+M)"))
+        for name in ("flat", "radio"):
+            self.radio.add_css_class(name)
+        self.radio.connect("clicked", lambda _: controller.toggle_radio())
         self.play = Gtk.Button(tooltip_text=tr("Play / pause (Space)"), valign=Gtk.Align.CENTER)
         for name in ("circular", "play"):
             self.play.add_css_class(name)
@@ -60,7 +72,8 @@ class PlayerBar(Gtk.CenterBox):
                 icon_button("media-skip-backward-symbolic", tr("Previous (Ctrl+←)"), controller.prev),
                 self.play,
                 icon_button("media-skip-forward-symbolic", tr("Next (Ctrl+→)"), controller.next),
-                self.repeat):
+                self.repeat,
+                self.radio):
             buttons.append(widget)
 
         progress = Gtk.Box(spacing=8)
@@ -74,15 +87,19 @@ class PlayerBar(Gtk.CenterBox):
         middle.append(buttons)
         middle.append(progress)
 
-        end = Gtk.Box()
+        end = Gtk.Box(spacing=8)
         self.volume_box = Gtk.Box(spacing=4, hexpand=True, halign=Gtk.Align.END)
         self.volume_box.append(Gtk.Image(icon_name="audio-volume-high-symbolic"))
         self.volume = Gtk.Scale(width_request=110)
         self.volume.set_range(0, 100)
         self.volume.set_value(controller.volume)
-        self.volume.connect("value-changed", lambda s: controller.set_volume(s.get_value()))
+        self._volume_handler = self.volume.connect(
+            "value-changed", lambda s: controller.set_volume(s.get_value()))
         self.volume_box.append(self.volume)
+        self.sleep = sleep_menu(controller)
+        self.sleep.set_halign(Gtk.Align.END)
         end.append(self.volume_box)
+        end.append(self.sleep)
 
         # İki yan aynı genişlikte: orta bölüm şarkı adına göre kaymasın
         self.sides = Gtk.SizeGroup(mode=Gtk.SizeGroupMode.HORIZONTAL)
@@ -97,8 +114,18 @@ class PlayerBar(Gtk.CenterBox):
         self.update_track()
 
     def _seek(self, scale, scroll, value):
-        self.controller.seek(value)
+        # Sürüklerken her adımda değil, en çok 150 ms'de bir sar
+        self._seek_value = max(0.0, min(value, self.controller.duration))
+        self.elapsed.set_label(format_time(self._seek_value))
+        if not self._seek_timer:
+            self._seek_timer = GLib.timeout_add(150, self._send_seek)
         return False
+
+    def _send_seek(self):
+        self._seek_timer = 0
+        self._seek_hold = time.monotonic() + 0.8
+        self.controller.seek(self._seek_value)
+        return GLib.SOURCE_REMOVE
 
     def _toggle_favorite(self):
         if self.controller.current:
@@ -111,6 +138,8 @@ class PlayerBar(Gtk.CenterBox):
         self.repeat.set_icon_name(icon)
         self.repeat.set_tooltip_text(f"{tooltip} (Ctrl+R)")
         set_mode(self.repeat, queue.repeat != "off")
+        set_mode(self.radio, self.controller.radio)
+        set_mode(self.sleep, self.controller.sleep is not None)
 
     def update_track(self):
         track = self.controller.current
@@ -134,8 +163,10 @@ class PlayerBar(Gtk.CenterBox):
         else:
             self.play_icon.set_visible_child_name(
                 "pause" if c.playing and not c.paused else "play")
-        self.seek.set_range(0, max(c.duration, 1))
-        self.seek.set_value(c.position)
-        self.volume.set_value(c.volume)
-        self.elapsed.set_label(format_time(c.position))
+        if not self._seek_timer and time.monotonic() >= self._seek_hold:
+            self.seek.set_range(0, max(c.duration, 1))
+            self.seek.set_value(c.position)
+            self.elapsed.set_label(format_time(c.position))
+        with self.volume.handler_block(self._volume_handler):
+            self.volume.set_value(c.volume)
         self.total.set_label(format_time(c.duration))

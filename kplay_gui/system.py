@@ -22,9 +22,9 @@ def runtime_path(filename, env=os.environ):
     return os.path.join(env.get("XDG_RUNTIME_DIR") or tempfile.gettempdir(), filename)
 
 
-def mpv_address(env=os.environ, windows=IS_WINDOWS):
+def mpv_address(env=os.environ, windows=IS_WINDOWS, pid=None):
     if windows:
-        return r"\\.\pipe\kplay-gui-mpv"
+        return rf"\\.\pipe\kplay-gui-mpv-{pid or os.getpid()}"
     return runtime_path("kplay-gui-mpv.sock", env)
 
 
@@ -72,6 +72,31 @@ def host_env(env=os.environ, frozen=getattr(sys, "frozen", False)):
     elif frozen:
         env.pop("LD_LIBRARY_PATH", None)
     return env
+
+
+_claimed = []  # mutex tutamaçları süreç boyunca açık kalmalı
+
+
+def claim_instance(name):
+    """Windows'ta D-Bus olmadığı için: aynı adla ikinci kez açıldıysa False."""
+    if not IS_WINDOWS:
+        return True
+    import ctypes
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    handle = kernel32.CreateMutexW(None, False, name)
+    if ctypes.get_last_error() == 183:  # ERROR_ALREADY_EXISTS
+        return False
+    _claimed.append(handle)
+    return True
+
+
+def focus_window(title):
+    import ctypes
+    user32 = ctypes.windll.user32
+    handle = user32.FindWindowW(None, title)
+    if handle:
+        user32.ShowWindow(handle, 9)  # SW_RESTORE
+        user32.SetForegroundWindow(handle)
 
 
 def ui_language():

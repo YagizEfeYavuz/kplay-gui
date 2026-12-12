@@ -12,12 +12,13 @@ gi.require_version("GdkPixbuf", "2.0")
 
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
-from . import system  # noqa: E402
+from . import search, system  # noqa: E402
 from .controller import Controller  # noqa: E402
 from .discord import DiscordRPC  # noqa: E402
 from .player import Player  # noqa: E402
 from .spotify import get_spotify_oembed_thumb  # noqa: E402
 from .store import Store  # noqa: E402
+from .ui import images  # noqa: E402
 from .ui.window import MusicWindow  # noqa: E402
 
 APP_ID = "local.kplay.Music"
@@ -62,11 +63,9 @@ class MusicApp(Adw.Application):
 
         player = Player(
             on_property=lambda n, v: deliver(self.controller.on_property, n, v),
-            on_end=lambda reason: deliver(self.controller.on_end, reason))
-        self.controller = Controller(
-            player, Store(), DiscordRPC(),
-            background=self._ordered.submit, deliver=deliver,
-            fetch_thumb=get_spotify_oembed_thumb)
+            on_end=lambda reason, current: deliver(self.controller.on_end, reason, current))
+        self.controller = self.make_controller(player)
+        self._tasks.submit(player.warm_up)
         if system.IS_WINDOWS:
             return  # MPRIS ve Unix sinyalleri Windows'ta yok
         from .mpris import Mpris
@@ -76,6 +75,13 @@ class MusicApp(Adw.Application):
                                on_raise=self.activate, on_quit=self.quit)
         for number in (2, 15):  # SIGINT, SIGTERM: mpv arkada kalmasın
             GLib.unix_signal_add(GLib.PRIORITY_HIGH, number, self._on_signal)
+
+    def make_controller(self, player):
+        return Controller(
+            player, Store(), DiscordRPC(),
+            background=self._ordered.submit, deliver=deliver,
+            fetch_thumb=get_spotify_oembed_thumb,
+            fetch_related=search.related, slow_background=self._tasks.submit)
 
     def _on_signal(self):
         self.quit()
@@ -103,6 +109,8 @@ class MusicApp(Adw.Application):
             self.controller.shutdown()
         self._ordered.shutdown(wait=True)
         self._tasks.shutdown(wait=False, cancel_futures=True)
+        images.shutdown()
+        search.cancel_running()
         Adw.Application.do_shutdown(self)
 
 
@@ -123,7 +131,13 @@ def main():
     if len(sys.argv) == 3 and sys.argv[1] == "--selftest":
         from .selftest import run
         return run(sys.argv[2])
-    return MusicApp().run(sys.argv)
+    if system.IS_WINDOWS and not system.claim_instance("kplay-Music"):
+        system.focus_window("Music")
+        return 0
+    code = MusicApp().run(sys.argv)
+    # Her şey do_shutdown'da kaydedildi; süren kapak indirmeleri süreci bekletmesin
+    sys.stdout.flush()
+    os._exit(code)
 
 
 if __name__ == "__main__":

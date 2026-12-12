@@ -29,6 +29,38 @@ def tr(text):
 
 
 TURKISH = {
+    'Play next':
+        'Sıradaki olarak çal',
+    'Add to list':
+        'Listeye ekle',
+    'New list (Enter)':
+        'Yeni liste (Enter)',
+    'More':
+        'Diğer',
+    'Sleep timer':
+        'Uyku zamanlayıcısı',
+    'Off':
+        'Kapalı',
+    '{minutes} minutes':
+        '{minutes} dakika',
+    'After this song':
+        'Bu şarkı bitince',
+    'Radio: keep playing similar songs (Ctrl+M)':
+        'Radyo: benzer şarkılarla devam et (Ctrl+M)',
+    'Delete list':
+        'Listeyi sil',
+    'My lists':
+        'Listelerim',
+    'Spotify playlists':
+        'Spotify listeleri',
+    'This list is empty':
+        'Bu liste boş',
+    'Add songs from the ⋮ menu':
+        '⋮ menüsünden şarkı ekle',
+    'Remove from list':
+        'Listeden çıkar',
+    '{count} songs':
+        '{count} şarkı',
     'Listen on Spotify':
         "Spotify'da Dinle",
     'Listen on YouTube Music':

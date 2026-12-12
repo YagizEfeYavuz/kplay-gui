@@ -5,6 +5,18 @@
 Terminaldeki `music` / `kplay` oynatıcısının pencereli hali (GTK4 + libadwaita).
 Şarkı bilgisi Spotify'dan, ses `mpv` + `yt-dlp` ile YouTube'dan gelir.
 
+![Sıra](docs/screenshots/queue-tr.png)
+
+## Özellikler
+
+- Arayıp sonuçtan seç ya da Spotify parça, albüm, liste linki yapıştır
+- Karıştır, tekrar ve "sıradaki olarak çal" destekli sıra
+- **Radyo:** sıra bitince benzer şarkılarla devam eder
+- Favoriler, geçmiş, kendi listelerin ve kayıtlı Spotify linkleri
+- Kapatıp açınca kaldığın yerden devam
+- Uyku zamanlayıcısı (15 / 30 / 60 dakika ya da şarkı bitince)
+- Discord durumu, görselleştirici, medya tuşları (Linux), Türkçe ve İngilizce arayüz
+
 ## Kurulum
 
 Hazır paketler [sürümler sayfasında](../../releases):
@@ -12,7 +24,7 @@ Hazır paketler [sürümler sayfasında](../../releases):
 | Dosya | Nerede |
 |---|---|
 | `music-gui_*_all.deb` | Debian 13, Ubuntu 24.04, Mint 22 ve sonrası: `sudo apt install ./music-gui_*.deb` |
-| `Music-*-x86_64.AppImage` | diğer Linux dağıtımları: `chmod +x` ver, çalıştır |
+| `Music-*-x86_64.AppImage` | glibc 2.39+ olan diğer dağıtımlar (Fedora 40+, Arch…): `chmod +x` ver, çalıştır |
 | `Music-Setup-*.exe` | Windows 10/11, yalnız o kullanıcıya kurulur |
 
 Windows kurucusu imzalı olmadığı için SmartScreen uyarı gösterebilir.
@@ -48,12 +60,16 @@ Gerekenler: python-gobject, gtk4, libadwaita, python-cairo, mpv, yt-dlp.
 | Ctrl + ↑ ↓ | Ses |
 | Ctrl + F ya da / | Arama |
 | Ctrl + S / Ctrl + R | Karıştır / tekrar |
+| Ctrl + M | Radyo aç / kapat |
 | Ctrl + D | Çalan şarkıyı favorile |
 | Ctrl + Q | Çık |
 
 Kitaplık: `~/.local/share/kplay-gui/library.json` (Windows: `%APPDATA%\kplay-gui`)
 
 Lisans: [MIT](LICENSE)
+
+Bu kişisel bir projedir; Spotify, YouTube ya da Discord ile bağlantılı değildir.
+Kullanırken onların koşullarına ve bulunduğun yerin yasalarına uy.
 
 Arayüz dili sistem diline göre seçilir (Türkçe ya da İngilizce).
 Elle seçmek için: `KPLAY_LANG=en music-gui` (uygulama kapalıyken).

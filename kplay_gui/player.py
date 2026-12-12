@@ -14,7 +14,11 @@ OBSERVED = ("time-pos", "duration", "pause", "volume")
 
 
 class Player:
-    """on_property ve on_end geri çağrıları okuyucu iş parçacığından gelir."""
+    """on_property ve on_end geri çağrıları okuyucu iş parçacığından gelir.
+
+    on_end(reason, still_current): still_current() yanlışsa bu arada başka bir
+    parça yüklenmiş ya da durdurulmuştur; olay artık geçersizdir.
+    """
 
     def __init__(self, on_property, on_end, sock_path=None, extra_args=()):
         self.on_property = on_property
@@ -22,7 +26,13 @@ class Player:
         self.sock_path = sock_path or system.mpv_address()
         self.extra_args = list(extra_args)
         self.volume = 85
+        self.start_timeout = 5
+        self.serial = 0  # her yükleme / durdurmada artar
         self.process = None
+        self._loaded = False
+        self._closed = False
+        self._last_started = 0  # mpv'nin son başlattığı giriş numarası
+        self._floor = 0  # bu numara ve öncesi eski parçalara ait
         self._sock = None
         self._lock = threading.RLock()
 
@@ -48,22 +58,34 @@ class Player:
             sock.close()
         self._remove_socket_file()
 
+    def _running(self):
+        return bool(self.process and self.process.poll() is None and self._sock)
+
+    def _reap(self):
+        if self.process and self.process.poll() is None:
+            self.process.kill()
+            self.process.wait()
+
     def _start(self):
         self._close_socket()
+        self._reap()
         self._quit_stale()
+        self._loaded = False
+        self._last_started = self._floor = 0
         self.process = subprocess.Popen(
             ["mpv", "--no-video", "--idle=yes", "--really-quiet", "--no-terminal",
              f"--volume={self.volume}", f"--input-ipc-server={self.sock_path}",
              *self.extra_args],
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             creationflags=system.NO_WINDOW)
-        deadline = time.time() + 5
+        deadline = time.time() + self.start_timeout
         while time.time() < deadline and self.process.poll() is None:
             self._sock = self._connect()
             if self._sock:
                 break
             time.sleep(0.05)
         if not self._sock:
+            self._reap()
             raise OSError(tr("Could not start mpv"))
         threading.Thread(target=self._read, args=(self._sock,), daemon=True).start()
         for i, name in enumerate(OBSERVED, 1):
@@ -75,13 +97,28 @@ class Player:
             try:
                 chunk = sock.recv(4096)
             except OSError:
-                return
+                chunk = b""
             if not chunk:
+                self._lost(sock)
                 return
             *lines, buffer = (buffer + chunk).split(b"\n")
             for line in lines:
                 if sock is self._sock:
                     self._handle(line)
+
+    def _lost(self, sock):
+        """Bağlantı bizim kapatmamız dışında koptuysa mpv çökmüştür."""
+        with self._lock:
+            if sock is not self._sock:
+                return
+            loaded, self._loaded = self._loaded, False
+            self._close_socket()
+        if loaded:
+            self._report("error")
+
+    def _report(self, reason):
+        serial = self.serial
+        self.on_end(reason, lambda: serial == self.serial)
 
     def _handle(self, line):
         try:
@@ -91,8 +128,14 @@ class Player:
         event = message.get("event")
         if event == "property-change":
             self.on_property(message.get("name"), message.get("data"))
+        elif event == "start-file":
+            self._last_started = message.get("playlist_entry_id", self._last_started)
         elif event == "end-file" and message.get("reason") in ("eof", "error"):
-            self.on_end(message["reason"])
+            entry = message.get("playlist_entry_id")
+            if entry is not None and entry <= self._floor:
+                return
+            self._loaded = False
+            self._report(message["reason"])
 
     def _command(self, *args):
         with self._lock:
@@ -101,17 +144,30 @@ class Player:
             try:
                 self._sock.sendall(json.dumps({"command": list(args)}).encode() + b"\n")
             except OSError:
-                self._close_socket()
+                pass  # okuyucu kopmayı görüp bildirir
 
     def _close_socket(self):
         if self._sock:
             sock, self._sock = self._sock, None
             sock.close()
 
+    def warm_up(self):
+        """mpv'yi ilk şarkıdan önce, arka planda başlat: pencere beklemesin."""
+        with self._lock:
+            if self._closed or self._running():
+                return
+            try:
+                self._start()
+            except OSError:
+                pass  # ilk çalmada yeniden denenir ve hata gösterilir
+
     def load(self, target):
         with self._lock:
-            if not self.process or self.process.poll() is not None or not self._sock:
+            if not self._running():
                 self._start()
+            self.serial += 1
+            self._floor = self._last_started
+            self._loaded = True
             self._command("set_property", "pause", False)
             self._command("loadfile", target, "replace")
 
@@ -126,10 +182,15 @@ class Player:
         self._command("set_property", "volume", self.volume)
 
     def stop(self):
-        self._command("stop")
+        with self._lock:
+            self.serial += 1
+            self._loaded = False
+            self._command("stop")
 
     def quit(self):
         with self._lock:
+            self._closed = True
+            self._loaded = False
             self._command("quit")
             self._close_socket()
             if self.process:

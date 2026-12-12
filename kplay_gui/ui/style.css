@@ -55,4 +55,8 @@ button.favorite { color: #f9e2af; }
 }
 .player-bar scale highlight { background: #cba6f7; }
 
-.player-bar button.active-mode { color: #a6e3a1; background: alpha(#a6e3a1, 0.14); }
+.player-bar button.active-mode,
+.player-bar menubutton.active-mode > button { color: #a6e3a1; background: alpha(#a6e3a1, 0.14); }
+
+.menu-heading { padding: 6px 10px 2px 10px; }
+.player-bar button.radio { font-size: 1.35em; font-weight: bold; padding: 0 8px; }

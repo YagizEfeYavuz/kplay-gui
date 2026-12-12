@@ -6,6 +6,7 @@ sonucu klasöre yazar. Discord ve kullanıcının kitaplığı kullanılmaz.
 """
 
 import math
+import os
 import struct
 import subprocess
 import traceback
@@ -17,7 +18,6 @@ from gi.repository import Gdk, GLib, Gtk
 
 from . import system
 from .controller import Controller
-from .player import Player
 from .store import Store
 from .track import Track
 from .ui.window import MusicWindow
@@ -39,10 +39,13 @@ ICONS = (
     "media-skip-backward-symbolic",
     "media-skip-forward-symbolic",
     "non-starred-symbolic",
+    "object-select-symbolic",
     "starred-symbolic",
     "system-search-symbolic",
     "user-trash-symbolic",
     "view-list-symbolic",
+    "view-more-symbolic",
+    "weather-clear-night-symbolic",
 )
 
 
@@ -86,14 +89,13 @@ def run(folder):
     result = {"code": 1}
 
     class TestApp(MusicApp):
-        def do_startup(self):
-            MusicApp.do_startup(self)
-            self.controller.shutdown()
-            player = Player(
-                on_property=lambda n, v: deliver(self.controller.on_property, n, v),
-                on_end=lambda reason: deliver(self.controller.on_end, reason),
-                extra_args=["--ao=null"])
-            self.controller = Controller(
+        def make_controller(self, player):
+            # Kullanıcının kitaplığı hiç açılmaz; ses kartı yerine --ao=null
+            player.extra_args = ["--ao=null"]
+            # Açık bir Music'in mpv'sine dokunma
+            player.sock_path = (rf"\\.\pipe\kplay-selftest-{os.getpid()}"
+                                if system.IS_WINDOWS else str(folder / "mpv.sock"))
+            return Controller(
                 player, Store(folder / "library.json"), _NoDiscord(),
                 background=self._ordered.submit, deliver=deliver,
                 fetch_thumb=lambda url: "")

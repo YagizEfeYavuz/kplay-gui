@@ -113,6 +113,7 @@ class MusicWindow(Adw.ApplicationWindow):
                 Gdk.KEY_q: self.get_application().quit,
                 Gdk.KEY_s: c.toggle_shuffle,
                 Gdk.KEY_r: c.cycle_repeat,
+                Gdk.KEY_m: c.toggle_radio,
                 Gdk.KEY_d: lambda: c.current and c.toggle_favorite(c.current),
             }
             if not typing:  # yazarken Ctrl+ok imleci kelime kelime taşır

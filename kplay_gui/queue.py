@@ -1,4 +1,5 @@
 import random
+from dataclasses import replace
 
 REPEAT_MODES = ("off", "all", "one")
 
@@ -27,8 +28,22 @@ class PlayQueue:
             self.index = 0
 
     def add(self, track):
+        track = replace(track)  # her giriş ayrı nesne: konumu karışmasın
         self.tracks.append(track)
         self._ordered.append(track)
+
+    def insert_next(self, track):
+        track = replace(track)
+        current = self.current
+        self.tracks.insert(self.index + 1, track)
+        where = self._position(self._ordered, current) + 1 if current else len(self._ordered)
+        self._ordered.insert(where, track)
+
+    def restore(self, tracks, index):
+        """Kaydedilen sırayı, yeniden karıştırmadan geri yükle."""
+        self.tracks = list(tracks)
+        self._ordered = list(self.tracks)
+        self.index = min(max(index, 0), len(self.tracks) - 1)
 
     def set_shuffle(self, on):
         if on == self.shuffle:

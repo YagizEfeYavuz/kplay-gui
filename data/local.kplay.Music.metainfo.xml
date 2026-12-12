@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>local.kplay.Music</id>
+  <metadata_license>MIT</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Music</name>
+  <summary>Search and play songs</summary>
+  <summary xml:lang="tr">Şarkı ara ve çal</summary>
+  <description>
+    <p>A small music player. Search a song or paste a Spotify link; track details
+    come from Spotify and audio is streamed from YouTube.</p>
+    <p xml:lang="tr">Küçük bir müzik çalar. Şarkı ara ya da Spotify linki yapıştır.</p>
+  </description>
+  <launchable type="desktop-id">local.kplay.Music.desktop</launchable>
+  <url type="homepage">https://github.com/YagizEfeYavuz/kplay-gui</url>
+  <developer id="io.github.yagizefeyavuz">
+    <name>YagizEfeYavuz</name>
+  </developer>
+  <content_rating type="oars-1.1"/>
+</component>

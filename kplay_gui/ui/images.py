@@ -89,3 +89,8 @@ def show_track(image, track):
             GLib.idle_add(found, url)
 
     _lookup_pool.submit(work)
+
+
+def shutdown():
+    for pool in (_pool, _lookup_pool):
+        pool.shutdown(wait=False, cancel_futures=True)

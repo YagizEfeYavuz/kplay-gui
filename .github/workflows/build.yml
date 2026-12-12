@@ -78,6 +78,21 @@ jobs:
           name: selftest-${{ strategy.job-index }}
           path: selftest
 
+  debian:
+    name: .deb on Debian 13
+    needs: linux
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-packages
+      - name: Install and self-test
+        run: |
+          docker run --rm -v "$PWD:/work" -w /work debian:trixie sh -ec '
+            apt-get update -q >/dev/null
+            apt-get install -y -q ./music-gui_*.deb xvfb xauth dbus adwaita-icon-theme librsvg2-common ca-certificates >/dev/null
+            GDK_BACKEND=x11 xvfb-run -a dbus-run-session -- timeout 150 music-gui --selftest /tmp/selftest'
+
   windows:
     name: Windows installer
     runs-on: windows-latest
@@ -124,7 +139,7 @@ jobs:
   release:
     name: Publish release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [linux, portability, windows]
+    needs: [linux, portability, debian, windows]
     runs-on: ubuntu-24.04
     permissions:
       contents: write

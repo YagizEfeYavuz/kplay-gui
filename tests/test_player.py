@@ -27,13 +27,15 @@ class Events:
     def __init__(self):
         self.props = {}
         self.ends = []
+        self.checks = []
         self.ended = threading.Event()
 
     def on_property(self, name, value):
         self.props[name] = value
 
-    def on_end(self, reason):
+    def on_end(self, reason, still_current):
         self.ends.append(reason)
+        self.checks.append(still_current)
         self.ended.set()
 
 
@@ -100,7 +102,9 @@ def test_restarts_mpv_if_it_died(setup):
     player, events, tmp_path = setup
     player.load(make_tone(tmp_path / "a.wav", 20))
     player.process.kill()
-    player.process.wait()
+    assert events.ended.wait(5)
+    events.ends.clear()
+    events.ended.clear()
     player.load(make_tone(tmp_path / "b.wav", 0.4))
     assert events.ended.wait(5)
     assert events.ends == ["eof"]

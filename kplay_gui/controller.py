@@ -16,7 +16,7 @@ class Controller:
     """
 
     def __init__(self, player, store, discord, background, deliver, fetch_thumb,
-                 clock=time.time):
+                 clock=time.time, fetch_related=None, slow_background=None):
         self.player = player
         self.store = store
         self.discord = discord
@@ -33,7 +33,16 @@ class Controller:
         self.duration = 0.0
         self.loading = False
         self._started_at = None
+        self._fetch_related = fetch_related
+        self._slow_background = slow_background or background
+        self._seed = None  # benzerleri aranan şarkı
+        self._waiting_for_radio = False
+        self.sleep = None  # None, "track" ya da bitiş zamanı
+        self._resume = None  # (şarkı, saniye): önceki oturumdan
+        self._seek_on_start = 0.0
+        self._saved_position = 0.0
         self._restore_settings()
+        self._restore_session()
 
     def _restore_settings(self):
         settings = self.store.settings
@@ -43,6 +52,20 @@ class Controller:
         self.queue.shuffle = bool(settings.get("shuffle", False))
         if settings.get("repeat") in REPEAT_MODES:
             self.queue.repeat = settings["repeat"]
+        self.radio = bool(settings.get("radio", False))
+
+    def _restore_session(self):
+        session = self.store.session
+        if not session:
+            return
+        self.queue.restore(session["tracks"], int(session.get("index", 0)))
+        self.position = float(session.get("position", 0.0))
+        self.duration = self.current.duration
+        self._resume = (self.current, self.position)
+
+    def _save_session(self):
+        self._saved_position = self.position
+        self.store.set_session(self.queue.tracks, self.queue.index, self.position)
 
     @property
     def current(self):
@@ -71,16 +94,22 @@ class Controller:
         was_empty = self.current is None
         self.queue.add(track)
         if was_empty:
+            self._failures = 0
             self.queue.jump(0)
             self._start_current()
         else:
             self._emit("queue")
 
     def next(self):
+        self._failures = 0
         if self.queue.next():
             self._start_current()
+        elif self.radio and self.current:
+            self._waiting_for_radio = True
+            self._extend_with_radio()
 
     def prev(self):
+        self._failures = 0
         if self.queue.prev():
             self._start_current()
 
@@ -104,9 +133,54 @@ class Controller:
             self.player.stop()
             self._stopped()
 
+    def play_next(self, track):
+        if self.current is None:
+            self.enqueue(track)
+            return
+        self.queue.insert_next(track)
+        self._emit("queue")
+
     def seek(self, seconds):
         if self.playing:
             self.player.seek(seconds)
+        elif self._resume:
+            self.position = seconds
+            self._resume = (self._resume[0], seconds)
+            self._emit("state")
+
+    def toggle_radio(self):
+        self.radio = not self.radio
+        self.store.set_setting("radio", self.radio)
+        if not self.radio:
+            self._stop_waiting()
+        elif self.playing:
+            self._extend_with_radio()
+        self._emit("queue")
+
+    def set_sleep(self, choice):
+        """choice: dakika sayısı, "track" (şarkı bitince) ya da None."""
+        if isinstance(choice, int):
+            choice = self._clock() + choice * 60
+        self.sleep = choice
+        self._emit("queue")
+
+    def create_list(self, name):
+        name = self.store.create_list(name)
+        if name:
+            self._emit("library")
+        return name
+
+    def delete_list(self, name):
+        self.store.delete_list(name)
+        self._emit("library")
+
+    def add_to_list(self, name, track):
+        self.store.add_to_list(name, track)
+        self._emit("library")
+
+    def remove_from_list(self, name, index):
+        self.store.remove_from_list(name, index)
+        self._emit("library")
 
     def set_volume(self, volume):
         self.volume = max(0, min(100, int(volume)))
@@ -146,6 +220,7 @@ class Controller:
 
     def shutdown(self):
         self.store.set_setting("volume", self.volume)
+        self._save_session()
         self.player.quit()
         self._background(self.discord.close)
 
@@ -162,6 +237,7 @@ class Controller:
             if self._started_at is None or (not self.paused and abs(start - self._started_at) > 2):
                 self._started_at = start
                 self._update_discord()
+            self._after_position()
         elif name == "duration":
             self.duration = float(value)
             self.current.duration = self.duration
@@ -170,19 +246,85 @@ class Controller:
             if self._started_at is not None:
                 self._started_at = self._clock() - self.position
                 self._update_discord()
-        elif name == "volume":
-            self.volume = int(value)
         self._emit("state")
 
-    def on_end(self, reason):
+    def _after_position(self):
+        if self._seek_on_start:
+            seconds, self._seek_on_start = self._seek_on_start, 0.0
+            self.player.seek(seconds)
+            return
+        if isinstance(self.sleep, float) and self._clock() >= self.sleep and not self.paused:
+            self.sleep = None
+            self.player.toggle_pause()
+            self._emit("queue")
+        if abs(self.position - self._saved_position) >= 15:
+            self._save_session()
+
+    # --- radyo ----------------------------------------------------------
+
+    def _extend_with_radio(self):
+        """Sıranın son şarkısındaysak benzerlerini arka planda ara."""
+        at_end = self.queue.index == len(self.queue.tracks) - 1
+        if (not self.radio or self._seed or not self._fetch_related or not at_end
+                or self.queue.repeat != "off"):
+            return
+        self._seed = self.current
+        self._slow_background(self._search_related, self._seed)
+
+    def _search_related(self, seed):
+        try:
+            tracks = self._fetch_related(seed)
+        except Exception as e:  # radyo isteğe bağlı: hata çalmayı bozmasın
+            tracks = []
+            self._deliver(self._emit, "error", str(e))
+        self._deliver(self._related_ready, seed, tracks)
+
+    def _related_ready(self, seed, tracks):
+        self._seed = None
+        if not any(t is seed for t in self.queue.tracks):
+            self._extend_with_radio()  # sıra bu arada değişti
+            return
+        known = {t.video_id for t in self.queue.tracks if t.video_id}
+        names = {(t.artist.lower(), t.title.lower()) for t in self.queue.tracks}
+        for track in tracks:
+            name = (track.artist.lower(), track.title.lower())
+            if track.video_id not in known and name not in names:
+                self.queue.add(track)
+                names.add(name)
+        self._emit("queue")
+        if self._waiting_for_radio:
+            if self.queue.next():
+                self._start_current()
+            else:
+                self._stop_waiting()
+
+    def _stop_waiting(self):
+        if self._waiting_for_radio:
+            self._waiting_for_radio = False
+            if not self.playing:
+                self.loading = False
+                self._emit("state")
+
+    def on_end(self, reason, still_current=None):
+        if not self.playing or (still_current and not still_current()):
+            return  # durdurulduktan ya da başka şarkı seçildikten sonra gelen olay
         if reason == "error":
             self._failures += 1
             self._emit("error", tr("Could not play “{title}”").format(title=self.current.title))
         else:
             self._failures = 0
         auto = reason == "eof"
-        if self._failures < MAX_FAILURES and self.queue.next(auto=auto):
+        if self.sleep == "track":
+            self.sleep = None
+            self._stopped()
+        elif self._failures < MAX_FAILURES and self.queue.next(auto=auto):
             self._start_current()
+        elif self._failures < MAX_FAILURES and self.radio and self.queue.repeat == "off":
+            self._stopped()
+            self._waiting_for_radio = True
+            self.loading = True
+            self._emit("state")
+            self._extend_with_radio()
         else:
             self._stopped()
 
@@ -196,6 +338,9 @@ class Controller:
         self.position = 0.0
         self.duration = track.duration
         self._started_at = None
+        self._waiting_for_radio = False
+        resume, self._resume = self._resume, None
+        self._seek_on_start = resume[1] if resume and resume[0] is track else 0.0
         try:
             self.player.load(track.play_target)
         except OSError as e:
@@ -205,8 +350,10 @@ class Controller:
         self.store.add_history(track)
         self._emit("track")
         self._emit("library")
+        self._save_session()
         if not track.thumb_url:
             self._background(self._lookup_thumb, track)
+        self._extend_with_radio()
 
     def _stopped(self):
         self.playing = False

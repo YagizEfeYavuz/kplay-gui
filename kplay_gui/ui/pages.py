@@ -122,11 +122,12 @@ class QueuePage(Page):
         self.tracks = self.add_list(TrackList(
             controller, lambda _, index: controller.play_index(index),
             "view-list-symbolic", tr("The queue is empty"), tr("Add songs with the + next to them"),
-            on_remove=controller.remove_from_queue))
+            on_remove=controller.remove_from_queue, lock_current=True))
         self.clear = Gtk.Button(label=tr("Clear"), valign=Gtk.Align.CENTER, sensitive=False,
                                 tooltip_text=tr("Remove everything except the current song"))
         self.clear.connect("clicked", lambda _: controller.clear_queue())
         self.header.append(self.clear)
+        self.on_event("queue")  # önceki oturumdan kalan sıra
 
     def on_event(self, event):
         queue = self.controller.queue
@@ -157,6 +158,8 @@ class LibraryPage(Page):
 
 
 class PlaylistsPage(Page):
+    """Kendi listelerim ve kayıtlı Spotify listeleri."""
+
     title = tr("Playlists")
 
     def __init__(self, controller, run_task, toast):
@@ -165,48 +168,84 @@ class PlaylistsPage(Page):
         self.run_task = run_task
         self.toast = toast
         self._request = 0
-        self._shown = []
+        self._shown = None
+        self._open_list = None  # açık olan kendi listemin adı
 
-        self.back = icon_button("go-previous-symbolic", tr("Back to playlists"), self.show_index)
+        self.back = icon_button("go-previous-symbolic", tr("Back to playlists"),
+                                self.show_index)
         self.header.prepend(self.back)
+        self.delete = Gtk.Button(label=tr("Delete list"), valign=Gtk.Align.CENTER)
+        self.delete.add_css_class("destructive-action")
+        self.delete.connect("clicked", lambda _: self._delete_open())
         self.play_all = Gtk.Button(label=tr("Play all"), valign=Gtk.Align.CENTER)
         self.play_all.add_css_class("suggested-action")
-        self.play_all.connect("clicked", lambda _: controller.play(self.songs.tracks, 0))
+        self.play_all.connect("clicked", lambda _: self._play_all())
+        self.header.append(self.delete)
         self.header.append(self.play_all)
 
-        self.entry = Gtk.Entry(placeholder_text=tr("Add a Spotify playlist or album link (Enter)"))
-        self.entry.connect("activate", lambda e: self._add(e.get_text().strip()))
-        self.append(self.entry)
-
-        self.index = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, valign=Gtk.Align.START)
-        self.index.add_css_class("tracks")
-        self.index.connect("row-activated", lambda _, row: self.open(row.playlist))
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        self.name_entry, self.own = self._section(
+            content, tr("My lists"), tr("New list (Enter)"), self._create)
+        self.entry, self.spotify = self._section(
+            content, tr("Spotify playlists"),
+            tr("Add a Spotify playlist or album link (Enter)"), self._add)
+        self.own.connect("row-activated", lambda _, row: self.open_own(row.item["name"]))
+        self.spotify.connect("row-activated", lambda _, row: self.open(row.item))
         self.index_scroller = Gtk.ScrolledWindow(vexpand=True,
                                                  hscrollbar_policy=Gtk.PolicyType.NEVER)
-        self.index_scroller.set_child(self.index)
+        self.index_scroller.set_child(content)
         self.append(self.index_scroller)
 
-        self.songs = self.add_list(TrackList(controller, play_from(controller),
-                                             "view-list-symbolic", tr("Could not open the playlist")))
+        self.songs = self.add_list(TrackList(
+            controller, play_from(controller), "view-list-symbolic",
+            tr("Could not open the playlist")))
+        self.own_songs = self.add_list(TrackList(
+            controller, play_from(controller), "view-list-symbolic", tr("This list is empty"),
+            tr("Add songs from the ⋮ menu"), remove_tooltip=tr("Remove from list"),
+            on_remove=lambda index: controller.remove_from_list(self._open_list, index)))
         self._rebuild()
         self.show_index()
 
+    def _section(self, content, heading, placeholder, on_enter):
+        content.append(label(heading, "heading"))
+        entry = Gtk.Entry(placeholder_text=placeholder)
+        entry.connect("activate", lambda e: on_enter(e.get_text().strip()))
+        content.append(entry)
+        listbox = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
+        listbox.add_css_class("tracks")
+        content.append(listbox)
+        return entry, listbox
+
     def show_index(self):
         self._request += 1
+        self._open_list = None
         self.heading.set_label(self.title)
-        for widget in (self.back, self.play_all, self.songs):
+        for widget in (self.back, self.play_all, self.delete, self.songs, self.own_songs):
             widget.set_visible(False)
-        self.entry.set_visible(True)
         self.index_scroller.set_visible(True)
 
-    def open(self, playlist):
+    def _show_songs(self, heading, track_list):
         self._request += 1
-        request = self._request
-        self.heading.set_label(playlist["name"])
-        self.entry.set_visible(False)
+        self.heading.set_label(heading)
         self.index_scroller.set_visible(False)
         self.back.set_visible(True)
-        self.songs.set_visible(True)
+        track_list.set_visible(True)
+
+    def open_own(self, name):
+        self._show_songs(name, self.own_songs)
+        self._open_list = name
+        self.delete.set_visible(True)
+        self._refresh_own()
+
+    def _refresh_own(self):
+        tracks = self.controller.store.list_tracks(self._open_list)
+        if self.own_songs.tracks != tracks or not tracks:
+            self.own_songs.set_tracks(tracks)
+        self.play_all.set_visible(bool(tracks))
+
+    def open(self, playlist):
+        self._show_songs(playlist["name"], self.songs)
+        request = self._request
         self.songs.set_loading()
 
         def done(result, error):
@@ -217,6 +256,19 @@ class PlaylistsPage(Page):
             self.play_all.set_visible(bool(tracks))
 
         self.run_task(lambda: get_spotify_playlist_tracks(playlist["url"]), done)
+
+    def _play_all(self):
+        shown = self.own_songs if self._open_list else self.songs
+        self.controller.play(shown.tracks, 0)
+
+    def _create(self, name):
+        if self.controller.create_list(name):
+            self.name_entry.set_text("")
+
+    def _delete_open(self):
+        name = self._open_list
+        self.show_index()
+        self.controller.delete_list(name)
 
     def _add(self, url):
         if not parse_link(url):
@@ -235,25 +287,43 @@ class PlaylistsPage(Page):
 
         self.run_task(lambda: get_spotify_playlist_tracks(url), done)
 
+    def _state(self):
+        store = self.controller.store
+        return ([(item["name"], len(item["tracks"])) for item in store.lists],
+                [dict(p) for p in store.playlists])
+
     def _rebuild(self):
-        self._shown = [dict(p) for p in self.controller.store.playlists]
-        self.index.remove_all()
-        for playlist in self._shown:
+        self._shown = self._state()
+        store = self.controller.store
+        self._fill(self.own, [
+            (item, item["name"], tr("{count} songs").format(count=len(item["tracks"])),
+             "view-list-symbolic", None) for item in store.lists])
+        self._fill(self.spotify, [
+            (p, p["name"], "", "folder-music-symbolic",
+             lambda url=p["url"]: self.controller.remove_playlist(url))
+            for p in store.playlists])
+
+    def _fill(self, listbox, rows):
+        listbox.remove_all()
+        listbox.set_visible(bool(rows))
+        for item, name, detail, icon, remove in rows:
             row = Gtk.ListBoxRow()
-            row.playlist = playlist
+            row.item = item
             box = Gtk.Box(spacing=12)
             box.add_css_class("track")
-            box.append(Gtk.Image(icon_name="view-list-symbolic", pixel_size=28))
-            box.append(label(playlist["name"], "title", expand=True))
-            box.append(icon_button("user-trash-symbolic", tr("Remove playlist"),
-                                   lambda url=playlist["url"]: self._remove(url)))
+            box.append(Gtk.Image(icon_name=icon, pixel_size=28))
+            box.append(label(name, "title", expand=True))
+            if detail:
+                box.append(label(detail, "dim-label", "caption"))
+            if remove:
+                box.append(icon_button("user-trash-symbolic", tr("Remove playlist"), remove))
             row.set_child(box)
-            self.index.append(row)
-
-    def _remove(self, url):
-        self.controller.remove_playlist(url)
+            listbox.append(row)
 
     def on_event(self, event):
-        if event == "library" and self._shown != self.controller.store.playlists:
-            self._rebuild()
+        if event == "library":
+            if self._shown != self._state():
+                self._rebuild()
+            if self._open_list:
+                self._refresh_own()
         super().on_event(event)

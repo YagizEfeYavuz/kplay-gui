@@ -27,7 +27,7 @@ mkdir -p "$(dirname "$komut")" "$(dirname "$giris")" "$(dirname "$simge")"
 cat > "$komut" <<SON
 #!/bin/sh
 # yt-dlp ~/.local/bin altında; menüden açılınca PATH'te olmayabilir
-PATH="\$HOME/.local/bin:\$PATH" PYTHONPATH="$proje" exec python -P -m kplay_gui "\$@"
+PATH="\$HOME/.local/bin:\$PATH" PYTHONPATH="$proje" exec python3 -P -m kplay_gui "\$@"
 SON
 chmod +x "$komut"
 

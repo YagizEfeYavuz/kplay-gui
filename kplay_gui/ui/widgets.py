@@ -47,7 +47,7 @@ def set_favorite_icon(button, favorite):
 
 
 class TrackRow(Gtk.ListBoxRow):
-    def __init__(self, controller, track, on_remove=None):
+    def __init__(self, controller, track, on_remove=None, remove_tooltip=""):
         super().__init__()
         self.controller = controller
         self.track = track
@@ -63,12 +63,15 @@ class TrackRow(Gtk.ListBoxRow):
                                lambda: controller.toggle_favorite(track))
         add = icon_button("list-add-symbolic", tr("Add to queue"),
                           lambda: controller.enqueue(track))
+        from .menus import track_menu  # menus da widgets'ı kullanır
+        more = track_menu(controller, track)
         for child in (art, texts, label(format_time(track.duration) if track.duration else "",
-                                        "dim-label", "numeric"), self.fav, add):
+                                        "dim-label", "numeric"), self.fav, add, more):
             box.append(child)
         self.remove = None
         if on_remove:
-            self.remove = icon_button("list-remove-symbolic", tr("Remove from queue"),
+            self.remove = icon_button("list-remove-symbolic",
+                                      remove_tooltip or tr("Remove from queue"),
                                       lambda: on_remove(self.get_index()))
             box.append(self.remove)
         self.set_child(box)
@@ -82,8 +85,10 @@ class TrackList(Gtk.Stack):
     """on_activate(tracks, index) bir satıra tıklanınca çağrılır."""
 
     def __init__(self, controller, on_activate, empty_icon, empty_title, empty_text="",
-                 on_remove=None):
+                 on_remove=None, remove_tooltip="", lock_current=False):
         super().__init__(vexpand=True)
+        self.remove_tooltip = remove_tooltip
+        self.lock_current = lock_current  # çalan satır kaldırılamasın (Sıra)
         self.controller = controller
         self.on_remove = on_remove
         self.tracks = []
@@ -104,7 +109,8 @@ class TrackList(Gtk.Stack):
     def set_tracks(self, tracks):
         self.tracks = list(tracks)
         self.listbox.remove_all()
-        self.rows = [TrackRow(self.controller, t, self.on_remove) for t in self.tracks]
+        self.rows = [TrackRow(self.controller, t, self.on_remove, self.remove_tooltip)
+                     for t in self.tracks]
         for row in self.rows:
             self.listbox.append(row)
         self.set_visible_child_name("list" if self.tracks else "empty")
@@ -124,7 +130,7 @@ class TrackList(Gtk.Stack):
                 playing = i == by_index
             else:
                 playing = current is not None and row.track.key == current.key
-            if row.remove:
+            if row.remove and self.lock_current:
                 row.remove.set_sensitive(not playing)
             if playing:
                 row.add_css_class("playing")

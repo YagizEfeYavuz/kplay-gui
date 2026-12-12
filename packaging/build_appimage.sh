@@ -16,6 +16,8 @@ mkdir -p "$appdir/usr/lib"
 cp -a dist/Music "$appdir/usr/lib/music"
 cp packaging/local.kplay.Music.desktop data/local.kplay.Music.svg "$appdir/"
 cp LICENSE packaging/THIRD-PARTY-NOTICES.txt "$appdir/"
+mkdir -p "$appdir/usr/share/metainfo"
+cp data/local.kplay.Music.metainfo.xml "$appdir/usr/share/metainfo/local.kplay.Music.appdata.xml"
 python3 -c 'import gi, sys; gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import GdkPixbuf
 GdkPixbuf.Pixbuf.new_from_file_at_size(sys.argv[1], 256, 256).savev(sys.argv[2], "png", [], [])' \
