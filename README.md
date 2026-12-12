@@ -8,6 +8,22 @@ YouTube with `mpv` + `yt-dlp`. No Spotify account or API key is needed.
 
 ## Install
 
+Ready-made packages are on the [releases page](../../releases):
+
+| File | For |
+|---|---|
+| `music-gui_*_all.deb` | Debian 13, Ubuntu 24.04, Mint 22 or newer: `sudo apt install ./music-gui_*.deb` |
+| `Music-*-x86_64.AppImage` | other Linux distributions: `chmod +x`, then run |
+| `Music-Setup-*.exe` | Windows 10/11, installs for the current user |
+
+The Windows installer is not code-signed, so SmartScreen may warn about it.
+On Windows there is no visualizer and no media key support yet.
+
+The AppImage and the Windows installer include third-party programs; see
+[THIRD-PARTY-NOTICES](packaging/THIRD-PARTY-NOTICES.txt).
+
+### From source (Linux)
+
     ./install.sh              # adds "Music" to the app menu and the music-gui command
     ./install.sh --uninstall
 
@@ -42,7 +58,9 @@ Optional: cava (visualizer).
 The interface is in Turkish on Turkish systems and in English elsewhere.
 To choose by hand: `KPLAY_LANG=en music-gui` (while the app is closed).
 
-Library: `~/.local/share/kplay-gui/library.json`
+Library: `~/.local/share/kplay-gui/library.json` (Windows: `%APPDATA%\kplay-gui`)
+
+License: [MIT](LICENSE)
 
 ## Tests
 

@@ -1,0 +1,17 @@
+Music itself is MIT licensed (see LICENSE). The packages also ship programs and
+libraries made by others, each under its own license:
+
+  yt-dlp       Unlicense       https://github.com/yt-dlp/yt-dlp
+  mpv          GPL-2.0+        https://github.com/mpv-player/mpv
+  FFmpeg       LGPL/GPL        https://ffmpeg.org
+  GTK          LGPL-2.1+       https://gitlab.gnome.org/GNOME/gtk
+  libadwaita   LGPL-2.1+       https://gitlab.gnome.org/GNOME/libadwaita
+  PyGObject    LGPL-2.1+       https://gitlab.gnome.org/GNOME/pygobject
+  Python       PSF             https://www.python.org
+  Adwaita icons LGPL-3.0 / CC-BY-SA-3.0
+                               https://gitlab.gnome.org/GNOME/adwaita-icon-theme
+
+The .deb contains only yt-dlp; everything else comes from your distribution.
+The AppImage is built from Ubuntu 24.04 packages and the Windows installer from
+MSYS2 packages; their sources are available from those projects
+(https://packages.ubuntu.com, https://packages.msys2.org).

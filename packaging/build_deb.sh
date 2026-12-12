@@ -26,6 +26,7 @@ chmod 755 "$stage/usr/bin/music-gui"
 cp packaging/local.kplay.Music.desktop "$stage/usr/share/applications/"
 cp data/local.kplay.Music.svg "$stage/usr/share/icons/hicolor/scalable/apps/"
 cp LICENSE "$stage/usr/share/doc/music-gui/copyright"
+cp packaging/THIRD-PARTY-NOTICES.txt "$stage/usr/share/doc/music-gui/"
 
 cat > "$stage/DEBIAN/control" <<SON
 Package: music-gui

@@ -13,7 +13,7 @@ import urllib.request
 import wave
 from pathlib import Path
 
-from gi.repository import GLib, Gtk
+from gi.repository import Gdk, GLib, Gtk
 
 from . import system
 from .controller import Controller
@@ -21,6 +21,29 @@ from .player import Player
 from .store import Store
 from .track import Track
 from .ui.window import MusicWindow
+
+
+ICONS = (
+    "audio-volume-high-symbolic",
+    "audio-x-generic-symbolic",
+    "document-open-recent-symbolic",
+    "folder-music-symbolic",
+    "go-previous-symbolic",
+    "list-add-symbolic",
+    "list-remove-symbolic",
+    "media-playback-pause-symbolic",
+    "media-playback-start-symbolic",
+    "media-playlist-repeat-song-symbolic",
+    "media-playlist-repeat-symbolic",
+    "media-playlist-shuffle-symbolic",
+    "media-skip-backward-symbolic",
+    "media-skip-forward-symbolic",
+    "non-starred-symbolic",
+    "starred-symbolic",
+    "system-search-symbolic",
+    "user-trash-symbolic",
+    "view-list-symbolic",
+)
 
 
 class _NoDiscord:
@@ -92,6 +115,9 @@ def run(folder):
                 _screenshot(self.window, folder / "window.png")
                 position = self.controller.position
                 report.append(f"window {self.window.get_width()}x{self.window.get_height()}")
+                theme = Gtk.IconTheme.get_for_display(Gdk.Display.get_default())
+                missing = [name for name in ICONS if not theme.has_icon(name)]
+                report.append(f"missing icons: {missing}")
                 report.append(f"mpv position {position:.1f}")
                 mpv = subprocess.run(
                     ["mpv", "--version"], capture_output=True, encoding="utf-8",
@@ -103,7 +129,7 @@ def run(folder):
                 report.append(f"yt-dlp {version}")
                 with urllib.request.urlopen("https://github.com", timeout=20) as response:
                     report.append(f"https {response.status}")
-                if position > 1 and version:
+                if position > 1 and version and not missing:
                     result["code"] = 0
             except Exception:
                 report.append(traceback.format_exc())

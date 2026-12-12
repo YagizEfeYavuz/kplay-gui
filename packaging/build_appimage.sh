@@ -15,6 +15,11 @@ appdir=dist/AppDir
 mkdir -p "$appdir/usr/lib"
 cp -a dist/Music "$appdir/usr/lib/music"
 cp packaging/local.kplay.Music.desktop data/local.kplay.Music.svg "$appdir/"
+cp LICENSE packaging/THIRD-PARTY-NOTICES.txt "$appdir/"
+python3 -c 'import gi, sys; gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import GdkPixbuf
+GdkPixbuf.Pixbuf.new_from_file_at_size(sys.argv[1], 256, 256).savev(sys.argv[2], "png", [], [])' \
+    data/local.kplay.Music.svg "$appdir/.DirIcon"
 sed -i 's/^Exec=.*/Exec=AppRun/' "$appdir/local.kplay.Music.desktop"
 cat > "$appdir/AppRun" <<'SON'
 #!/bin/sh

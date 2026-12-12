@@ -13,6 +13,7 @@ pyinstaller --noconfirm --log-level WARN packaging/music.spec
 
 curl -fsSL -o dist/Music/_internal/bin/yt-dlp.exe \
     https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe
+cp LICENSE packaging/THIRD-PARTY-NOTICES.txt dist/Music/_internal/
 mkdir -p dist/Music/_internal/certs
 cp "$MINGW_PREFIX/etc/ssl/certs/ca-bundle.crt" dist/Music/_internal/certs/
 
