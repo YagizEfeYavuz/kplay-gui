@@ -17,7 +17,7 @@ YouTube with `mpv` + `yt-dlp`. No Spotify account or API key is needed.
 - Favorites, history, your own playlists and saved Spotify links
 - Picks up where you left off after a restart
 - Sleep timer (15 / 30 / 60 minutes, or after the current song)
-- Discord status, visualizer, media keys (Linux), English and Turkish interface
+- Visualizer, media keys (Linux), English and Turkish interface
 
 ## Install
 
@@ -76,8 +76,8 @@ Library: `~/.local/share/kplay-gui/library.json` (Windows: `%APPDATA%\kplay-gui`
 
 License: [MIT](LICENSE)
 
-This is a personal project. It is not affiliated with or endorsed by Spotify,
-YouTube or Discord. Use it in line with their terms and the law where you live.
+This is a personal project. It is not affiliated with or endorsed by Spotify
+or YouTube. Use it in line with their terms and the law where you live.
 
 ## Tests
 

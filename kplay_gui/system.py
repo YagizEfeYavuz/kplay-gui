@@ -17,6 +17,12 @@ def data_dir(env=os.environ, windows=IS_WINDOWS):
     return Path(env.get(name) or fallback) / "kplay-gui"
 
 
+def config_dir(env=os.environ, windows=IS_WINDOWS):
+    name = "APPDATA" if windows else "XDG_CONFIG_HOME"
+    fallback = Path.home() / ("AppData/Roaming" if windows else ".config")
+    return Path(env.get(name) or fallback) / "kplay-gui"
+
+
 def runtime_path(filename, env=os.environ):
     import tempfile
     return os.path.join(env.get("XDG_RUNTIME_DIR") or tempfile.gettempdir(), filename)

@@ -1,4 +1,9 @@
-"""Discord Rich Presence (kplay'den alındı; kimlikler ve görseller aynı)."""
+"""Discord Rich Presence: yalnızca yerel ayar dosyası varsa çalışır.
+
+Uygulama Discord kimliğiyle gelmez, kimlik yoksa Discord'a hiç bağlanmaz.
+Açmak için ayar klasörüne kplay-gui/discord.json koyulur:
+{"spotify": {"client_id": "...", "logo": "https://..."}, "youtube": {...}}
+"""
 
 import json
 import os
@@ -10,14 +15,21 @@ from . import ipc, system
 
 from .i18n import tr
 
-SPOTIFY_CLIENT_ID = "1576609128598601868"
-PREMID_SPOTIFY_LOGO = "https://cdn.rcd.gg/PreMiD/websites/S/Spotify/assets/logo.png"
-PREMID_YTMUSIC_ID = "463151177836658699"
-PREMID_YTMUSIC_LOGO = "https://cdn.rcd.gg/PreMiD/websites/Y/YouTube%20Music/assets/logo.png"
+
+def load_apps(path=None):
+    """Ayardaki Discord uygulamaları; dosya yoksa ya da bozuksa boş."""
+    try:
+        with open(path or system.config_dir() / "discord.json", encoding="utf-8") as f:
+            data = json.load(f)
+        return {key: app for key, app in data.items()
+                if isinstance(app, dict) and app.get("client_id")}
+    except (OSError, ValueError, AttributeError):
+        return {}
 
 
 class DiscordRPC:
-    def __init__(self, sock_path=None):
+    def __init__(self, sock_path=None, apps=None):
+        self.apps = load_apps() if apps is None else apps
         self.sock_path = sock_path or system.discord_address()
         self.client_id = None
         self.sock = None
@@ -65,18 +77,22 @@ class DiscordRPC:
 
     def set_activity(self, track, start_time, is_paused):
         spotify = track.source == "Spotify"
-        logo = PREMID_SPOTIFY_LOGO if spotify else PREMID_YTMUSIC_LOGO
+        app = self.apps.get("spotify" if spotify else "youtube")
+        if not app:
+            return
+        logo = app.get("logo")
         artist = track.artist[:120] or "Spotify"
+        assets = {}
+        if track.thumb_url or logo:
+            assets["large_image"] = track.thumb_url or logo
+        if logo:
+            assets.update(small_image=logo, small_text=track.source)
         activity = {
             "type": 2,  # Listening
             "name": artist,
             "details": track.title[:120],
             "state": artist,
-            "assets": {
-                "large_image": track.thumb_url or logo,
-                "small_image": logo,
-                "small_text": track.source,
-            },
+            "assets": assets,
         }
         if track.url:
             label = tr("Listen on Spotify") if spotify else tr("Listen on YouTube Music")
@@ -86,7 +102,7 @@ class DiscordRPC:
             if track.duration > 0:
                 activity["timestamps"]["end"] = int(start_time + track.duration)
         with self._lock:
-            if self._connect(SPOTIFY_CLIENT_ID if spotify else PREMID_YTMUSIC_ID):
+            if self._connect(app["client_id"]):
                 self._set(activity)
 
     def close(self):

@@ -15,7 +15,7 @@ Terminaldeki `music` / `kplay` oynatıcısının pencereli hali (GTK4 + libadwai
 - Favoriler, geçmiş, kendi listelerin ve kayıtlı Spotify linkleri
 - Kapatıp açınca kaldığın yerden devam
 - Uyku zamanlayıcısı (15 / 30 / 60 dakika ya da şarkı bitince)
-- Discord durumu, görselleştirici, medya tuşları (Linux), Türkçe ve İngilizce arayüz
+- Görselleştirici, medya tuşları (Linux), Türkçe ve İngilizce arayüz
 
 ## Kurulum
 
@@ -68,7 +68,7 @@ Kitaplık: `~/.local/share/kplay-gui/library.json` (Windows: `%APPDATA%\kplay-gu
 
 Lisans: [MIT](LICENSE)
 
-Bu kişisel bir projedir; Spotify, YouTube ya da Discord ile bağlantılı değildir.
+Bu kişisel bir projedir; Spotify ya da YouTube ile bağlantılı değildir.
 Kullanırken onların koşullarına ve bulunduğun yerin yasalarına uy.
 
 Arayüz dili sistem diline göre seçilir (Türkçe ya da İngilizce).

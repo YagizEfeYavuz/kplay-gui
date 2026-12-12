@@ -1,12 +1,15 @@
 import json
 import os
+import re
 import socket
 import struct
 import sys
+from pathlib import Path
 import threading
 
 import pytest
 
+from kplay_gui import ipc
 from kplay_gui.discord import DiscordRPC
 from kplay_gui.queue import PlayQueue
 from kplay_gui.spotify import parse_embed, parse_link
@@ -155,6 +158,38 @@ def test_parse_embed_returns_empty_on_unknown_page():
 
 # --- Discord ---------------------------------------------------------------
 
+APPS = {"spotify": {"client_id": "1"}, "youtube": {"client_id": "2"}}
+
+
+def test_discord_is_off_without_a_local_config(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setenv("APPDATA", str(tmp_path))
+    connections = []
+    monkeypatch.setattr(ipc, "connect", lambda *a, **k: connections.append(a))
+    rpc = DiscordRPC(sock_path="x")
+    rpc.set_activity(track("Kuzu"), start_time=100.0, is_paused=False)
+    rpc.close()
+    assert connections == []
+
+
+def test_discord_reads_the_application_ids_from_the_config(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setenv("APPDATA", str(tmp_path))
+    (tmp_path / "kplay-gui").mkdir()
+    file = tmp_path / "kplay-gui" / "discord.json"
+    file.write_text(json.dumps(APPS), encoding="utf-8")
+    assert DiscordRPC(sock_path="x").apps == APPS
+    for broken in ("{", "[1]", '{"youtube": "2", "spotify": {"logo": "x"}}'):
+        file.write_text(broken, encoding="utf-8")
+        assert DiscordRPC(sock_path="x").apps == {}
+
+
+def test_no_application_id_is_shipped_with_the_code():
+    package = Path(__file__).parent.parent / "kplay_gui"
+    for source in package.rglob("*.py"):
+        assert not re.search(r"\d{17,20}", source.read_text(encoding="utf-8")), source.name
+
+
 def fake_discord(path, frames):
     server = socket.socket(socket.AF_UNIX)
     server.bind(path)
@@ -183,7 +218,7 @@ def test_discord_receives_listening_activity(tmp_path):
     path = os.path.join(tmp_path, "ipc")
     frames = []
     thread = fake_discord(path, frames)
-    rpc = DiscordRPC(sock_path=path)
+    rpc = DiscordRPC(sock_path=path, apps=APPS)
     rpc.set_activity(track("Kuzu"), start_time=100.0, is_paused=False)
     rpc.close()
     thread.join(2)
@@ -194,7 +229,7 @@ def test_discord_receives_listening_activity(tmp_path):
 
 
 def test_discord_missing_is_silently_ignored(tmp_path):
-    rpc = DiscordRPC(sock_path=os.path.join(tmp_path, "yok"))
+    rpc = DiscordRPC(sock_path=os.path.join(tmp_path, "yok"), apps=APPS)
     rpc.set_activity(track("s"), start_time=None, is_paused=True)
     rpc.close()
     assert not rpc.connected
