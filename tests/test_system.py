@@ -74,3 +74,30 @@ def test_ipc_connect_fails_when_nobody_listens(tmp_path):
     address = r"\\.\pipe\kplay-yok" if sys.platform == "win32" else str(tmp_path / "yok")
     with pytest.raises(OSError):
         ipc.connect(address)
+
+
+def test_packaged_app_finds_certificates(tmp_path):
+    bundled = tmp_path / "certs" / "ca-bundle.crt"
+    bundled.parent.mkdir()
+    bundled.write_text("x")
+    env = {}
+    system.use_certificates(tmp_path, env, host=["/yok"])
+    assert env["SSL_CERT_FILE"] == str(bundled)
+
+
+def test_packaged_app_falls_back_to_host_certificates(tmp_path):
+    host = tmp_path / "host.pem"
+    host.write_text("x")
+    env = {}
+    system.use_certificates(tmp_path / "paket", env, host=["/yok", str(host)])
+    assert env["SSL_CERT_FILE"] == str(host)
+    env = {"SSL_CERT_FILE": "secili"}
+    system.use_certificates(tmp_path / "paket", env, host=[str(host)])
+    assert env == {"SSL_CERT_FILE": "secili"}
+
+
+def test_host_programs_do_not_inherit_bundled_libraries():
+    env = {"LD_LIBRARY_PATH": "/paket", "LD_LIBRARY_PATH_ORIG": "/sistem"}
+    assert system.host_env(env)["LD_LIBRARY_PATH"] == "/sistem"
+    assert system.host_env({"LD_LIBRARY_PATH": "/paket", "APPDIR": "/x"}, frozen=True) == {"APPDIR": "/x"}
+    assert system.host_env({"LD_LIBRARY_PATH": "/benim"}, frozen=False) == {"LD_LIBRARY_PATH": "/benim"}

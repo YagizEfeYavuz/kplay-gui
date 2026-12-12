@@ -1,3 +1,4 @@
+import os
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -114,6 +115,11 @@ def bundle_roots():
 
 def main():
     system.add_bundled_tools(bundle_roots())
+    frozen = getattr(sys, "_MEIPASS", None)
+    if frozen:
+        system.use_certificates(frozen)
+        # Paketteki yt-dlp de PyInstaller ile paketli: temiz bir ortamla başlasın
+        os.environ["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
     if len(sys.argv) == 3 and sys.argv[1] == "--selftest":
         from .selftest import run
         return run(sys.argv[2])

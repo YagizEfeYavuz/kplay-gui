@@ -66,6 +66,7 @@ class CavaReader:
         while not stop.is_set():
             try:
                 process = subprocess.Popen(command, stdin=subprocess.DEVNULL,
+                                           env=system.host_env(),
                                            stdout=subprocess.PIPE,
                                            stderr=subprocess.DEVNULL, text=True)
             except OSError:

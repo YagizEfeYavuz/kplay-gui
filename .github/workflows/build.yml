@@ -1,0 +1,142 @@
+name: Packages
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: .deb and AppImage
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-gi python3-gi-cairo python3-pytest python3-venv \
+            gir1.2-gtk-4.0 gir1.2-adw-1 mpv playerctl dbus xvfb xauth librsvg2-common \
+            adwaita-icon-theme
+      - name: Tests
+        run: python3 -m pytest -q
+      - name: Build .deb
+        run: packaging/build_deb.sh
+      - name: Build AppImage
+        run: |
+          python3 -m venv --system-site-packages /tmp/venv
+          /tmp/venv/bin/pip install pyinstaller
+          PYINSTALLER=/tmp/venv/bin/pyinstaller packaging/build_appimage.sh
+      - name: Self-test the installed .deb
+        run: |
+          sudo apt-get install -y ./dist/music-gui_*.deb
+          cd /tmp
+          GDK_BACKEND=x11 xvfb-run -a dbus-run-session -- timeout 120 music-gui --selftest "$RUNNER_TEMP/deb"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux-selftest
+          path: ${{ runner.temp }}/deb
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-packages
+          path: |
+            dist/*.deb
+            dist/*.AppImage
+
+  portability:
+    name: AppImage on ${{ matrix.image }}
+    needs: linux
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Yalnız her masaüstünde bulunan temel kütüphaneler kurulur
+          - image: fedora:latest
+            setup: dnf install -y -q xorg-x11-server-Xvfb dbus-daemon mesa-libGL mesa-libEGL libX11 libxcb fontconfig freetype harfbuzz alsa-lib libwayland-client libwayland-cursor libwayland-egl libstdc++ libdrm mesa-libgbm ca-certificates
+          - image: archlinux:latest
+            setup: pacman -Syu --noconfirm -q xorg-server-xvfb xorg-xauth dbus mesa libglvnd libx11 libxcb fontconfig freetype2 harfbuzz alsa-lib wayland libdrm ca-certificates
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-packages
+      - name: Self-test the AppImage
+        run: |
+          chmod +x *.AppImage
+          docker run --rm -v "$PWD:/work" -w /work ${{ matrix.image }} sh -ec '
+            ${{ matrix.setup }} >/dev/null
+            Xvfb :9 -screen 0 1280x720x24 >/dev/null 2>&1 &
+            sleep 3
+            export DISPLAY=:9 GDK_BACKEND=x11 APPIMAGE_EXTRACT_AND_RUN=1
+            dbus-run-session -- timeout 150 ./*.AppImage --selftest /work/selftest'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: selftest-${{ strategy.job-index }}
+          path: selftest
+
+  windows:
+    name: Windows installer
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            git
+          pacboy: >-
+            python:p python-gobject:p python-cairo:p python-pytest:p pyinstaller:p
+            gtk4:p libadwaita:p adwaita-icon-theme:p librsvg:p mpv:p nsis:p ca-certificates:p
+      - name: Tests
+        run: python -m pytest -q
+      - name: Build installer
+        run: packaging/build_windows.sh
+      - name: Install and self-test
+        run: |
+          installer=$(cygpath -w "$(ls dist/Music-Setup-*.exe)")
+          MSYS2_ARG_CONV_EXCL='*' cmd /c start /wait "" "$installer" /S
+          app="$(cygpath -u "$LOCALAPPDATA")/Programs/Music/Music.exe"
+          test -x "$app"
+          # MSYS2 araçları olmayan sade bir PATH ile: paket kendine yetmeli
+          code=0
+          env PATH="/c/Windows/System32:/c/Windows" GSK_RENDERER=cairo \
+            timeout 150 "$app" --selftest "$(cygpath -w "$RUNNER_TEMP/windows")" || code=$?
+          cat "$(cygpath -u "$RUNNER_TEMP")/windows/selftest.txt" || true
+          exit $code
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-selftest
+          path: ${{ runner.temp }}\windows
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-package
+          path: dist/Music-Setup-*.exe
+
+  release:
+    name: Publish release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [linux, portability, windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: "*-package*"
+          merge-multiple: true
+          path: dist
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" \
+            --title "Music ${GITHUB_REF_NAME#v}" --generate-notes

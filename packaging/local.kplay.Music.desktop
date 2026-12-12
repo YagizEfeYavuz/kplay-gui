@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Music
+Comment=Search and play songs
+Comment[tr]=Şarkı ara ve çal
+Exec=music-gui
+Icon=local.kplay.Music
+Categories=AudioVideo;Audio;Player;
+StartupWMClass=local.kplay.Music
+Terminal=false

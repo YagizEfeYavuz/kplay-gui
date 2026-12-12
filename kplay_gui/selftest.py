@@ -1,14 +1,15 @@
 """Paketlerin açılış denetimi: `--selftest <klasör>`.
 
 Pencereyi açar, üretilen kısa bir sesi mpv ile çalar (ses kartı kullanmadan),
-yt-dlp'yi çalıştırır, pencerenin görüntüsünü ve sonucu klasöre yazar.
-İnternet, Discord ve kullanıcının kitaplığı kullanılmaz.
+yt-dlp'yi çalıştırır, HTTPS sertifikalarını sınar, pencerenin görüntüsünü ve
+sonucu klasöre yazar. Discord ve kullanıcının kitaplığı kullanılmaz.
 """
 
 import math
 import struct
 import subprocess
 import traceback
+import urllib.request
 import wave
 from pathlib import Path
 
@@ -94,6 +95,8 @@ def run(folder):
                     ["yt-dlp", "--version"], capture_output=True, encoding="utf-8",
                     timeout=60, creationflags=system.NO_WINDOW).stdout.strip()
                 report.append(f"yt-dlp {version}")
+                with urllib.request.urlopen("https://github.com", timeout=20) as response:
+                    report.append(f"https {response.status}")
                 if position > 1 and version:
                     result["code"] = 0
             except Exception:

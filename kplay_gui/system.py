@@ -43,6 +43,35 @@ def add_bundled_tools(roots, env=os.environ):
             env["PATH"] = str(tools) + os.pathsep + env.get("PATH", "")
 
 
+HOST_CERTIFICATES = (
+    "/etc/ssl/certs/ca-certificates.crt",  # Debian, Ubuntu, Arch
+    "/etc/pki/tls/certs/ca-bundle.crt",  # Fedora
+    "/etc/ssl/ca-bundle.pem",  # openSUSE
+    "/etc/ssl/cert.pem",
+)
+
+
+def use_certificates(root, env=os.environ, host=HOST_CERTIFICATES):
+    """Paketteki Python, derlendiği sistemin sertifika yolunu arar; doğrusunu göster."""
+    if env.get("SSL_CERT_FILE"):
+        return
+    for path in (Path(root) / "certs" / "ca-bundle.crt", *map(Path, host)):
+        if path.is_file():
+            env["SSL_CERT_FILE"] = str(path)
+            return
+
+
+def host_env(env=os.environ, frozen=getattr(sys, "frozen", False)):
+    """Sistemdeki programlar (cava) paketteki kütüphaneleri yüklemesin."""
+    env = dict(env)
+    original = env.pop("LD_LIBRARY_PATH_ORIG", None)
+    if original is not None:
+        env["LD_LIBRARY_PATH"] = original
+    elif frozen:
+        env.pop("LD_LIBRARY_PATH", None)
+    return env
+
+
 def ui_language():
     """Ortam değişkeni olmayan sistemlerde (Windows) arayüz dili."""
     if not IS_WINDOWS:
