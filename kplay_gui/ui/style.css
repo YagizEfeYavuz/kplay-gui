@@ -1,0 +1,46 @@
+/* Catppuccin Mocha - terminal sürümüyle aynı renkler */
+:root {
+  --window-bg-color: #1e1e2e;
+  --window-fg-color: #cdd6f4;
+  --view-bg-color: #1e1e2e;
+  --view-fg-color: #cdd6f4;
+  --headerbar-bg-color: #1e1e2e;
+  --headerbar-fg-color: #cdd6f4;
+  --card-bg-color: #313244;
+  --popover-bg-color: #313244;
+  --accent-bg-color: #cba6f7;
+  --accent-color: #cba6f7;
+  --accent-fg-color: #11111b;
+}
+
+.sidebar { background: #181825; padding: 6px; }
+.sidebar .brand { padding: 16px 12px; color: #cba6f7; }
+.sidebar list { background: transparent; }
+.sidebar row { border-radius: 8px; padding: 8px; }
+.sidebar row:selected { background: #313244; color: #cba6f7; }
+
+.page { padding: 0 24px 8px 24px; }
+
+.tracks { background: transparent; }
+.tracks row { border-radius: 10px; }
+.tracks row:hover { background: #313244; }
+.tracks .track { padding: 6px 8px; }
+.tracks row.playing { background: alpha(#cba6f7, 0.14); }
+.tracks row.playing .title { color: #cba6f7; }
+
+.cover { border-radius: 6px; background: #313244; }
+
+button.favorite { color: #f9e2af; }
+
+.visualizer { background: #11111b; }
+
+.player-bar { background: #11111b; padding: 10px 16px; }
+.player-bar button.play {
+  background: #cba6f7;
+  color: #11111b;
+  min-width: 36px;
+  min-height: 36px;
+}
+.player-bar scale highlight { background: #cba6f7; }
+
+.player-bar button.active-mode { color: #a6e3a1; background: alpha(#a6e3a1, 0.14); }
