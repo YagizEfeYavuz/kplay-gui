@@ -108,7 +108,7 @@ jobs:
           # MSYS2 araçları olmayan sade bir PATH ile: paket kendine yetmeli
           code=0
           env PATH="/c/Windows/System32:/c/Windows" GSK_RENDERER=cairo \
-            timeout 150 "$app" --selftest "$(cygpath -w "$RUNNER_TEMP/windows")" || code=$?
+            /usr/bin/timeout 150 "$app" --selftest "$(cygpath -w "$RUNNER_TEMP/windows")" || code=$?
           cat "$(cygpath -u "$RUNNER_TEMP")/windows/selftest.txt" || true
           exit $code
       - uses: actions/upload-artifact@v4

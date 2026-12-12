@@ -23,7 +23,7 @@ a = Analysis(
 
 # Ekran kartı, ses ve pencere sistemi kütüphaneleri her zaman hedef sistemden gelmeli
 HOST = ("libGL", "libEGL", "libGLX", "libGLdispatch", "libOpenGL", "libdrm", "libgbm",
-        "libvulkan", "libasound", "libwayland-", "libX11", "libxcb", "libstdc++",
+        "libasound", "libwayland-", "libX11", "libxcb", "libstdc++",
         "libgcc_s", "libfontconfig", "libfreetype", "libharfbuzz")
 if not windows:
     a.binaries = [b for b in a.binaries if not os.path.basename(b[0]).startswith(HOST)]
