@@ -35,12 +35,14 @@ def discord_address(env=os.environ, windows=IS_WINDOWS, uid=None):
     return f"{base}/discord-ipc-0"
 
 
-def add_bundled_tools(roots, env=os.environ):
+def add_bundled_tools(roots, env=os.environ, windows=IS_WINDOWS):
     """Paketle gelen mpv / yt-dlp (<kök>/bin) sistemdekilerden önce bulunsun."""
     for root in roots:
         tools = Path(root) / "bin"
         if tools.is_dir():
-            env["PATH"] = str(tools) + os.pathsep + env.get("PATH", "")
+            # Windows'ta mpv.exe, DLL'lerini paket kökünden PATH yoluyla bulur
+            added = [str(tools), str(root)] if windows else [str(tools)]
+            env["PATH"] = os.pathsep.join([*added, env.get("PATH", "")])
 
 
 HOST_CERTIFICATES = (

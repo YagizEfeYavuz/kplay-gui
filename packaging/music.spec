@@ -6,7 +6,8 @@ from pathlib import Path
 
 root = Path(SPECPATH).parent
 windows = sys.platform == "win32"
-mpv = shutil.which("mpv")
+# Windows'ta "mpv" önce mpv.com'u bulur; o yalnızca bir konsol sarmalayıcısı
+mpv = shutil.which("mpv.exe" if windows else "mpv")
 assert mpv, "mpv bulunamadı"
 
 a = Analysis(

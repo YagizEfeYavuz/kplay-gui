@@ -56,7 +56,7 @@ jobs:
         include:
           # Yalnız her masaüstünde bulunan temel kütüphaneler kurulur
           - image: fedora:latest
-            setup: dnf install -y -q xorg-x11-server-Xvfb dbus-daemon mesa-libGL mesa-libEGL libX11 libxcb fontconfig freetype harfbuzz alsa-lib libwayland-client libwayland-cursor libwayland-egl libstdc++ libdrm mesa-libgbm ca-certificates
+            setup: dnf install -y -q xorg-x11-server-Xvfb dbus-daemon mesa-libGL mesa-libEGL libglvnd-gles libX11 libxcb fontconfig freetype harfbuzz alsa-lib libwayland-client libwayland-cursor libwayland-egl libstdc++ libdrm mesa-libgbm ca-certificates
           - image: archlinux:latest
             setup: pacman -Syu --noconfirm -q xorg-server-xvfb xorg-xauth dbus mesa libglvnd libx11 libxcb fontconfig freetype2 harfbuzz alsa-lib wayland libdrm ca-certificates
     steps:

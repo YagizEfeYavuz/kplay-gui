@@ -78,6 +78,8 @@ def run(folder):
         def do_command_line(self, command_line):
             self.window = MusicWindow(self, self.controller, self.run_task)
             self.window.present()
+            self.controller.subscribe(
+                lambda event, *args: event == "error" and report.append(f"error: {args[0]}"))
             tone = folder / "tone.wav"
             _tone(tone)
             self.controller.play(
@@ -91,6 +93,10 @@ def run(folder):
                 position = self.controller.position
                 report.append(f"window {self.window.get_width()}x{self.window.get_height()}")
                 report.append(f"mpv position {position:.1f}")
+                mpv = subprocess.run(
+                    ["mpv", "--version"], capture_output=True, encoding="utf-8",
+                    errors="replace", timeout=60, creationflags=system.NO_WINDOW)
+                report.append(f"mpv exit {mpv.returncode}: {mpv.stdout.splitlines()[:1]}")
                 version = subprocess.run(
                     ["yt-dlp", "--version"], capture_output=True, encoding="utf-8",
                     timeout=60, creationflags=system.NO_WINDOW).stdout.strip()

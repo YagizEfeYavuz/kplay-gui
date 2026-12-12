@@ -101,3 +101,10 @@ def test_host_programs_do_not_inherit_bundled_libraries():
     assert system.host_env(env)["LD_LIBRARY_PATH"] == "/sistem"
     assert system.host_env({"LD_LIBRARY_PATH": "/paket", "APPDIR": "/x"}, frozen=True) == {"APPDIR": "/x"}
     assert system.host_env({"LD_LIBRARY_PATH": "/benim"}, frozen=False) == {"LD_LIBRARY_PATH": "/benim"}
+
+
+def test_windows_tools_can_load_the_libraries_next_to_the_package(tmp_path):
+    (tmp_path / "bin").mkdir()
+    env = {"PATH": "x"}
+    system.add_bundled_tools([tmp_path], env, windows=True)
+    assert env["PATH"].split(os.pathsep) == [str(tmp_path / "bin"), str(tmp_path), "x"]
