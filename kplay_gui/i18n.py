@@ -5,15 +5,17 @@ KPLAY_LANG=en ya da KPLAY_LANG=tr ile elle seçilebilir.
 
 import os
 
+from . import system
 
-def detect(env):
+
+def detect(env, fallback="en"):
     for name in ("KPLAY_LANG", "LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
         if env.get(name):
             return "tr" if env[name].lower().startswith("tr") else "en"
-    return "en"
+    return fallback
 
 
-language = detect(os.environ)
+language = detect(os.environ, system.ui_language())
 
 
 def set_language(code):

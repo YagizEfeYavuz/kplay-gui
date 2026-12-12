@@ -6,6 +6,13 @@ from ..i18n import tr
 from . import images
 
 
+def spinner(**properties):
+    """libadwaita 1.6 öncesinde (Ubuntu 24.04) GTK'nın döner simgesi."""
+    if hasattr(Adw, "Spinner"):
+        return Adw.Spinner(**properties)
+    return Gtk.Spinner(spinning=True, **properties)
+
+
 def format_time(seconds):
     if not seconds or seconds < 0:
         return "0:00"
@@ -91,9 +98,8 @@ class TrackList(Gtk.Stack):
         self.add_named(Adw.StatusPage(icon_name=empty_icon, title=empty_title,
                                       description=empty_text), "empty")
         self.add_named(scroller, "list")
-        spinner = Adw.Spinner(halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER,
-                              width_request=36, height_request=36)
-        self.add_named(spinner, "loading")
+        self.add_named(spinner(halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER,
+                               width_request=36, height_request=36), "loading")
 
     def set_tracks(self, tracks):
         self.tracks = list(tracks)

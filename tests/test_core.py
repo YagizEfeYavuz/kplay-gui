@@ -2,7 +2,10 @@ import json
 import os
 import socket
 import struct
+import sys
 import threading
+
+import pytest
 
 from kplay_gui.discord import DiscordRPC
 from kplay_gui.queue import PlayQueue
@@ -174,6 +177,8 @@ def fake_discord(path, frames):
     return thread
 
 
+@pytest.mark.skipif(sys.platform == "win32",
+                    reason="sahte sunucu Unix soketi; boru test_system'de sınanıyor")
 def test_discord_receives_listening_activity(tmp_path):
     path = os.path.join(tmp_path, "ipc")
     frames = []

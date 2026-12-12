@@ -11,9 +11,9 @@ gi.require_version("GdkPixbuf", "2.0")
 
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
+from . import system  # noqa: E402
 from .controller import Controller  # noqa: E402
 from .discord import DiscordRPC  # noqa: E402
-from .mpris import Mpris  # noqa: E402
 from .player import Player  # noqa: E402
 from .spotify import get_spotify_oembed_thumb  # noqa: E402
 from .store import Store  # noqa: E402
@@ -66,6 +66,9 @@ class MusicApp(Adw.Application):
             player, Store(), DiscordRPC(),
             background=self._ordered.submit, deliver=deliver,
             fetch_thumb=get_spotify_oembed_thumb)
+        if system.IS_WINDOWS:
+            return  # MPRIS ve Unix sinyalleri Windows'ta yok
+        from .mpris import Mpris
         connection = self.get_dbus_connection()
         if connection:
             self.mpris = Mpris(self.controller, connection,
@@ -102,7 +105,18 @@ class MusicApp(Adw.Application):
         Adw.Application.do_shutdown(self)
 
 
+def bundle_roots():
+    """Paketlenmiş kurulumlarda araçların arandığı klasörler."""
+    package = Path(__file__).resolve().parent
+    frozen = getattr(sys, "_MEIPASS", None)
+    return [package.parent, *([Path(frozen)] if frozen else [])]
+
+
 def main():
+    system.add_bundled_tools(bundle_roots())
+    if len(sys.argv) == 3 and sys.argv[1] == "--selftest":
+        from .selftest import run
+        return run(sys.argv[2])
     return MusicApp().run(sys.argv)
 
 

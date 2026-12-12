@@ -1,10 +1,10 @@
 """Alttaki oynatma çubuğu."""
 
-from gi.repository import Adw, Gtk
+from gi.repository import Gtk
 
 from ..i18n import tr
 from . import images
-from .widgets import format_time, icon_button, label, set_favorite_icon
+from .widgets import format_time, icon_button, label, set_favorite_icon, spinner
 
 REPEAT_UI = {
     "off": ("media-playlist-repeat-symbolic", tr("Repeat: off")),
@@ -53,7 +53,7 @@ class PlayerBar(Gtk.CenterBox):
         self.play_icon = Gtk.Stack()
         self.play_icon.add_named(Gtk.Image(icon_name="media-playback-start-symbolic"), "play")
         self.play_icon.add_named(Gtk.Image(icon_name="media-playback-pause-symbolic"), "pause")
-        self.play_icon.add_named(Adw.Spinner(), "loading")
+        self.play_icon.add_named(spinner(), "loading")
         self.play.set_child(self.play_icon)
         for widget in (
                 self.shuffle,

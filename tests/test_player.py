@@ -1,7 +1,9 @@
 """Gerçek mpv ile, ses çıkışı kapalı (--ao=null) çalışır."""
 
 import math
+import os
 import struct
+import sys
 import threading
 import time
 import wave
@@ -47,8 +49,10 @@ def wait_for(condition, timeout=5):
 @pytest.fixture
 def setup(tmp_path):
     events = Events()
+    address = (rf"\\.\pipe\kplay-test-{os.getpid()}-{tmp_path.name}"
+               if sys.platform == "win32" else str(tmp_path / "mpv.sock"))
     player = Player(events.on_property, events.on_end,
-                    sock_path=str(tmp_path / "mpv.sock"), extra_args=["--ao=null"])
+                    sock_path=address, extra_args=["--ao=null"])
     yield player, events, tmp_path
     player.quit()
 

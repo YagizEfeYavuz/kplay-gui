@@ -2,10 +2,11 @@
 
 import json
 import os
-import socket
 import struct
 import threading
 import time
+
+from . import ipc, system
 
 from .i18n import tr
 
@@ -17,7 +18,7 @@ PREMID_YTMUSIC_LOGO = "https://cdn.rcd.gg/PreMiD/websites/Y/YouTube%20Music/asse
 
 class DiscordRPC:
     def __init__(self, sock_path=None):
-        self.sock_path = sock_path or f"/run/user/{os.getuid()}/discord-ipc-0"
+        self.sock_path = sock_path or system.discord_address()
         self.client_id = None
         self.sock = None
         self.connected = False
@@ -36,12 +37,8 @@ class DiscordRPC:
         if self.connected and self.client_id == client_id:
             return True
         self._disconnect()
-        if not os.path.exists(self.sock_path):
-            return False
         try:
-            self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-            self.sock.settimeout(1.5)
-            self.sock.connect(self.sock_path)
+            self.sock = ipc.connect(self.sock_path, timeout=1.5)
             self._send(0, {"v": 1, "client_id": client_id})
         except OSError:
             self._disconnect()

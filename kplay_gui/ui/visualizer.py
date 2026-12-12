@@ -1,5 +1,7 @@
 """Müzikle hareket eden çubuklar."""
 
+import shutil
+
 from gi.repository import GLib, Gtk
 
 from ..cava import CavaReader
@@ -12,6 +14,7 @@ class Visualizer(Gtk.DrawingArea):
     def __init__(self):
         super().__init__(height_request=36, hexpand=True)
         self.add_css_class("visualizer")
+        self.set_visible(shutil.which("cava") is not None)
         self.frame = []
         self.active = False
         self._pending = False

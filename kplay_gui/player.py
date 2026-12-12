@@ -2,20 +2,15 @@
 
 import json
 import os
-import socket
 import subprocess
-import tempfile
 import threading
 import time
+
+from . import ipc, system
 
 from .i18n import tr
 
 OBSERVED = ("time-pos", "duration", "pause", "volume")
-
-
-def default_sock_path():
-    base = os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir()
-    return os.path.join(base, "kplay-gui-mpv.sock")
 
 
 class Player:
@@ -24,7 +19,7 @@ class Player:
     def __init__(self, on_property, on_end, sock_path=None, extra_args=()):
         self.on_property = on_property
         self.on_end = on_end
-        self.sock_path = sock_path or default_sock_path()
+        self.sock_path = sock_path or system.mpv_address()
         self.extra_args = list(extra_args)
         self.volume = 85
         self.process = None
@@ -32,22 +27,26 @@ class Player:
         self._lock = threading.RLock()
 
     def _connect(self):
-        sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         try:
-            sock.connect(self.sock_path)
+            return ipc.connect(self.sock_path)
         except OSError:
-            sock.close()
             return None
-        return sock
+
+    def _remove_socket_file(self):
+        if not system.IS_WINDOWS and os.path.exists(self.sock_path):
+            os.remove(self.sock_path)
 
     def _quit_stale(self):
         """Önceki oturum çöktüyse arkada çalmaya devam eden mpv'yi kapat."""
-        sock = self._connect() if os.path.exists(self.sock_path) else None
+        sock = self._connect()
         if sock:
-            with sock:
+            try:
                 sock.sendall(b'{"command": ["quit"]}\n')
-        if os.path.exists(self.sock_path):
-            os.remove(self.sock_path)
+                time.sleep(0.2)
+            except OSError:
+                pass
+            sock.close()
+        self._remove_socket_file()
 
     def _start(self):
         self._close_socket()
@@ -56,7 +55,8 @@ class Player:
             ["mpv", "--no-video", "--idle=yes", "--really-quiet", "--no-terminal",
              f"--volume={self.volume}", f"--input-ipc-server={self.sock_path}",
              *self.extra_args],
-            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            creationflags=system.NO_WINDOW)
         deadline = time.time() + 5
         while time.time() < deadline and self.process.poll() is None:
             self._sock = self._connect()
@@ -105,12 +105,8 @@ class Player:
 
     def _close_socket(self):
         if self._sock:
-            try:
-                self._sock.shutdown(socket.SHUT_RDWR)
-            except OSError:
-                pass
-            self._sock.close()
-            self._sock = None
+            sock, self._sock = self._sock, None
+            sock.close()
 
     def load(self, target):
         with self._lock:
@@ -142,5 +138,4 @@ class Player:
                 except subprocess.TimeoutExpired:
                     self.process.kill()
                     self.process.wait()
-            if os.path.exists(self.sock_path):
-                os.remove(self.sock_path)
+            self._remove_socket_file()

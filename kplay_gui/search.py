@@ -5,6 +5,7 @@ import re
 import subprocess
 import urllib.parse
 
+from . import system
 from .i18n import tr
 from .track import Track
 
@@ -58,10 +59,11 @@ def parse_search_output(output):
 
 def search(query, limit=10):
     cmd = ["yt-dlp", "--flat-playlist", "--dump-json", "--no-warnings",
-           "--", f"ytsearch{limit}:{query}"]
+           "--encoding", "utf-8", "--", f"ytsearch{limit}:{query}"]
     try:
-        done = subprocess.run(cmd, capture_output=True, text=True, timeout=30,
-                              stdin=subprocess.DEVNULL)
+        done = subprocess.run(cmd, capture_output=True, encoding="utf-8", errors="replace",
+                              timeout=30, stdin=subprocess.DEVNULL,
+                              creationflags=system.NO_WINDOW)
     except FileNotFoundError as e:
         raise SearchError(tr("yt-dlp was not found")) from e
     except subprocess.TimeoutExpired as e:

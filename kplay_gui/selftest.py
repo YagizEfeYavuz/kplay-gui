@@ -1,0 +1,110 @@
+"""Paketlerin açılış denetimi: `--selftest <klasör>`.
+
+Pencereyi açar, üretilen kısa bir sesi mpv ile çalar (ses kartı kullanmadan),
+yt-dlp'yi çalıştırır, pencerenin görüntüsünü ve sonucu klasöre yazar.
+İnternet, Discord ve kullanıcının kitaplığı kullanılmaz.
+"""
+
+import math
+import struct
+import subprocess
+import traceback
+import wave
+from pathlib import Path
+
+from gi.repository import GLib, Gtk
+
+from . import system
+from .controller import Controller
+from .player import Player
+from .store import Store
+from .track import Track
+from .ui.window import MusicWindow
+
+
+class _NoDiscord:
+    def set_activity(self, *args):
+        pass
+
+    def close(self):
+        pass
+
+
+def _tone(path, seconds=20, rate=8000):
+    with wave.open(str(path), "wb") as f:
+        f.setnchannels(1)
+        f.setsampwidth(2)
+        f.setframerate(rate)
+        f.writeframes(b"".join(
+            struct.pack("<h", int(3000 * math.sin(i / 3))) for i in range(rate * seconds)))
+
+
+class _LocalTrack(Track):
+    @property
+    def play_target(self):
+        return self.search_query
+
+
+def _screenshot(window, path):
+    snapshot = Gtk.Snapshot()
+    Gtk.WidgetPaintable.new(window).snapshot(snapshot, window.get_width(), window.get_height())
+    node = snapshot.to_node()
+    if node:
+        window.get_native().get_renderer().render_texture(node, None).save_to_png(str(path))
+
+
+def run(folder):
+    from .__main__ import MusicApp, deliver
+
+    folder = Path(folder).resolve()
+    folder.mkdir(parents=True, exist_ok=True)
+    report = []
+    result = {"code": 1}
+
+    class TestApp(MusicApp):
+        def do_startup(self):
+            MusicApp.do_startup(self)
+            self.controller.shutdown()
+            player = Player(
+                on_property=lambda n, v: deliver(self.controller.on_property, n, v),
+                on_end=lambda reason: deliver(self.controller.on_end, reason),
+                extra_args=["--ao=null"])
+            self.controller = Controller(
+                player, Store(folder / "library.json"), _NoDiscord(),
+                background=self._ordered.submit, deliver=deliver,
+                fetch_thumb=lambda url: "")
+
+        def do_command_line(self, command_line):
+            self.window = MusicWindow(self, self.controller, self.run_task)
+            self.window.present()
+            tone = folder / "tone.wav"
+            _tone(tone)
+            self.controller.play(
+                [_LocalTrack(title="Self test", artist="Music", search_query=str(tone))])
+            GLib.timeout_add(6000, self._check)
+            return 0
+
+        def _check(self):
+            try:
+                _screenshot(self.window, folder / "window.png")
+                position = self.controller.position
+                report.append(f"window {self.window.get_width()}x{self.window.get_height()}")
+                report.append(f"mpv position {position:.1f}")
+                version = subprocess.run(
+                    ["yt-dlp", "--version"], capture_output=True, encoding="utf-8",
+                    timeout=60, creationflags=system.NO_WINDOW).stdout.strip()
+                report.append(f"yt-dlp {version}")
+                if position > 1 and version:
+                    result["code"] = 0
+            except Exception:
+                report.append(traceback.format_exc())
+            self.quit()
+            return False
+
+    app = TestApp()
+    app.set_application_id("local.kplay.MusicSelfTest")
+    app.run(["selftest"])
+    report.append("OK" if result["code"] == 0 else "FAILED")
+    (folder / "selftest.txt").write_text("\n".join(report) + "\n", encoding="utf-8")
+    print("\n".join(report))
+    return result["code"]

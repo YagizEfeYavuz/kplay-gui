@@ -1,9 +1,9 @@
 """CAVA'yı ham ASCII çıktıyla çalıştırır ve kareleri okur."""
 
-import os
 import subprocess
-import tempfile
 import threading
+
+from . import system
 
 MAX_RANGE = 1000
 BARS = 48
@@ -31,8 +31,7 @@ def parse_frame(line):
 
 
 def _write_config():
-    base = os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir()
-    path = os.path.join(base, "kplay-gui-cava.conf")
+    path = system.runtime_path("kplay-gui-cava.conf")
     with open(path, "w", encoding="utf-8") as f:
         f.write(CONFIG)
     return path

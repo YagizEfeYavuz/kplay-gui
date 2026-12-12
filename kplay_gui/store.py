@@ -1,15 +1,14 @@
 import json
-import os
 from pathlib import Path
 
+from . import system
 from .track import Track
 
 HISTORY_LIMIT = 200
 
 
 def default_path():
-    base = os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share"
-    return Path(base) / "kplay-gui" / "library.json"
+    return system.data_dir() / "library.json"
 
 
 class Store:
